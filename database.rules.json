@@ -102,6 +102,9 @@
           },
           "$other": {
             ".validate": false
+          },
+          "paymentMethod": {
+            ".validate": "newData.isString() && (newData.val() === 'cash' || newData.val() === 'deposit' || newData.val() === 'cc_bac' || newData.val() === 'cc_onvo' || newData.val() === 'link_onvo' || newData.val() === 'button_bac')"
           }
         }
       }

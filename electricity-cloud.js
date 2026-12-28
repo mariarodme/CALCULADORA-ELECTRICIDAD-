@@ -24,7 +24,7 @@
   const allowedId = id => typeof id === "string" && /^[a-zA-Z0-9_%~-]{1,500}$/.test(id);
   const recordFields = new Set(["id","ownerUid","clientName","unitNumber","checkIn","checkOut","prevReading","currReading",
     "rateColones","exchangeRate","vatRate","consumption","subtotalColones","vatAmount","totalColones","totalUSD","date","updatedAt",
-    "preparedName","preparedTitle","status","paidAt","workflow","kind","month","closedAt"]);
+    "preparedName","preparedTitle","status","paidAt","paymentMethod","workflow","kind","month","closedAt"]);
   const clean = value => JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(value).filter(([key])=>recordFields.has(key)))));
   function apply(rows, action) {
     if (action.kind === "delete") return rows.filter(r => !same(r.id, action.id));

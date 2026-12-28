@@ -25,6 +25,7 @@
   let editingId = null;
   let activeRecord = null;
   let previewRecord = null;
+  const paymentDrafts=new Map();
   const originalClearForm = clearForm;
 
   function storageKey() {
@@ -471,6 +472,7 @@
       totalColones, totalUSD,
       preparedName: $("preparedName").value.trim(), preparedTitle: $("preparedTitle").value.trim(),
       status: previous?.status || "pending", paidAt: previous?.paidAt || "",
+      ...(previous?.status==="paid"&&invoicePaymentMethodValid(previous.paymentMethod)?{paymentMethod:previous.paymentMethod}:{}),
       workflow: previous?.workflow || "issued",
       paymentInstructions: previous?.paymentInstructions ?? invoiceSettings().instructions ?? "",
       billingContact: previous?.billingContact ?? invoiceSettings().contact ?? "",
@@ -626,6 +628,7 @@
     const old = current.find((r) => String(r.id) === String(id)); if (!old || !window.electricCloud?.canEdit(old)) return;
     if (isClosed(monthOf(old))) { error("This month is closed.", "Este mes está cerrado."); return; }
     const record = {...old, ...patch, updatedAt:new Date().toISOString()};
+    if(record.status!=="paid"||!invoicePaymentMethodValid(record.paymentMethod))delete record.paymentMethod;
     write(current.map((r) => String(r.id) === String(id) ? record : r));
     window.electricCloud?.change({kind:"upsert", record});
   }
@@ -785,6 +788,7 @@
         previewRow(tr("Generated", "Generada"), new Date(r.date || Date.now()).toLocaleDateString(getLanguage()==="es"?"es-CR":"en-US"))
       );
       if(r.preparedName)details.append(previewRow(tr("Prepared by","Preparado por"),r.preparedName));
+      if(r.status==="paid")details.append(previewRow(tr("Payment method","Método de pago"),invoicePaymentMethodLabel(r.paymentMethod)));
       const editable=!!window.electricCloud?.canEdit(r) && !isClosed(monthOf(r));
       const payment = document.createElement("div"); payment.className = "payment-controls";
       const statusLabel = document.createElement("label"); statusLabel.textContent = tr("Payment status", "Estado del cobro");
@@ -793,22 +797,50 @@
         .forEach(([value,label]) => statusSelect.add(new Option(label,value)));
       statusSelect.value = r.status || "pending";
       statusSelect.disabled = r.workflow === "draft" || !editable;
+      const draftKey=String(r.id),draftPayment=editable&&r.status!=="paid"?paymentDrafts.get(draftKey):null;
       const dateLabel = document.createElement("label"); dateLabel.textContent = tr("Payment date", "Fecha de pago");
-      const paidInput = document.createElement("input"); paidInput.type = "date"; paidInput.value = r.paidAt || "";
+      const paidInput = document.createElement("input"); paidInput.type = "date"; paidInput.value = draftPayment?.date||r.paidAt||"";
       paidInput.setAttribute("aria-label", tr("Payment date", "Fecha de pago"));
       paidInput.disabled = r.workflow === "draft" || !editable;
+      const methodLabel=document.createElement("label");methodLabel.textContent=tr("Payment method","Método de pago");
+      const methodSelect=document.createElement("select");
+      methodSelect.add(new Option(tr("Select payment method","Seleccioná el método"),""));
+      invoicePaymentMethods().forEach(([value,label])=>methodSelect.add(new Option(label,value)));
+      methodSelect.value=draftPayment?.method||(invoicePaymentMethodValid(r.paymentMethod)?r.paymentMethod:"");
+      methodSelect.disabled=r.workflow==="draft"||!editable;
+      methodSelect.setAttribute("aria-label",tr("Payment method","Método de pago"));
+      function rememberPayment(){paymentDrafts.set(draftKey,{date:paidInput.value,method:methodSelect.value});}
       statusSelect.onchange = () => {
-        if (statusSelect.value === "paid" && !paidInput.value) {
+        const status=statusSelect.value;
+        if (status === "paid" && !paidInput.value) {
           error("Select a payment date before marking this invoice paid.",
             "Elegí la fecha de pago antes de marcar la factura como pagada.");
           statusSelect.value = r.status || "pending"; paidInput.focus(); return;
         }
-        updateRecord(r.id, {status:statusSelect.value, paidAt:statusSelect.value==="paid"?paidInput.value:""});
+        if(status==="paid"&&!invoicePaymentMethodValid(methodSelect.value)){
+          error("Select the payment method before marking this invoice paid.","Elegí el método de pago antes de marcar la factura como pagada.");
+          statusSelect.value=r.status||"pending";methodSelect.focus();return;
+        }
+        paymentDrafts.delete(draftKey);
+        updateRecord(r.id,{status,paidAt:status==="paid"?paidInput.value:"",paymentMethod:status==="paid"?methodSelect.value:""});
       };
       paidInput.onchange = () => {
-        if (statusSelect.value === "paid" && paidInput.value) updateRecord(r.id,{paidAt:paidInput.value});
+        if (r.status === "paid") {
+          if(paidInput.value)updateRecord(r.id,{paidAt:paidInput.value});
+          else paidInput.value=r.paidAt||"";
+        }else rememberPayment();
       };
-      statusLabel.append(statusSelect); dateLabel.append(paidInput); payment.append(statusLabel,dateLabel);
+      methodSelect.onchange=()=>{
+        if(r.status==="paid"){
+          if(invoicePaymentMethodValid(methodSelect.value))updateRecord(r.id,{paymentMethod:methodSelect.value});
+          else methodSelect.value=invoicePaymentMethodValid(r.paymentMethod)?r.paymentMethod:"";
+        }else rememberPayment();
+      };
+      statusLabel.append(statusSelect); dateLabel.append(paidInput);methodLabel.append(methodSelect);
+      payment.append(statusLabel,dateLabel,methodLabel);
+      if(editable&&r.workflow!=="draft"&&r.status!=="paid"){
+        const hint=document.createElement("p");hint.className="payment-method-hint";hint.textContent=tr("Select a payment date and method, then mark Paid.","Elegí la fecha y el método de pago; luego marcá Pagado.");payment.append(hint);
+      }
       const actions = document.createElement("div"); actions.className = "history-actions";
       const button = (label,cls,fn) => {const b=document.createElement("button");b.type="button";b.className=cls;b.textContent=label;b.onclick=fn;actions.append(b)};
       if (editable) {
@@ -829,13 +861,13 @@
       .map((r) => [r.checkIn+" – "+r.checkOut,r.clientName,r.unitNumber,
         Number(r.consumption||0).toFixed(2),Number(r.rateColones||0).toFixed(2),
         Number(r.totalColones||0).toFixed(2),Number(r.totalUSD||0).toFixed(2),
-        r.workflow==="draft" ? tr("Draft","Borrador") : ({pending:tr("Pending","Pendiente"),sent:tr("Sent","Enviado"),paid:tr("Paid","Pagado")})[r.status||"pending"],r.paidAt||""]);
+        r.workflow==="draft" ? tr("Draft","Borrador") : ({pending:tr("Pending","Pendiente"),sent:tr("Sent","Enviado"),paid:tr("Paid","Pagado")})[r.status||"pending"],r.paidAt||"",r.status==="paid"&&invoicePaymentMethodValid(r.paymentMethod)?invoicePaymentMethodLabel(r.paymentMethod):""]);
     if (!rows.length) { error("No invoices for this month.", "No hay facturas en ese mes."); return; }
     const blob = makeReportWorkbook({
       title:tr("Monthly electricity report","Reporte mensual de electricidad"), period:month,
       company:"Monte Carlo",headings:tr(
-        ["Stay","Client","Unit","kWh","Rate CRC","Total CRC","Total USD","Status","Paid on"],
-        ["Estadía","Cliente","Unidad","kWh","Tarifa CRC","Total CRC","Total USD","Estado","Fecha de pago"]),
+        ["Stay","Client","Unit","kWh","Rate CRC","Total CRC","Total USD","Status","Paid on","Payment method"],
+        ["Estadía","Cliente","Unidad","kWh","Tarifa CRC","Total CRC","Total USD","Estado","Fecha de pago","Método de pago"]),
       rows,
     });
     const url=URL.createObjectURL(blob),a=document.createElement("a");
