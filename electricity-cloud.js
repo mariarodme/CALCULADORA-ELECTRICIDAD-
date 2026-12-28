@@ -2,183 +2,253 @@
 (() => {
   const config = window.ELECTRICITY_FIREBASE;
   const legacy = "mc_electricity_history";
-  let authModule, dbModule, auth, database, recordRef, unsubscribe, currentUid = null;
-  let connected = false, localPending = false, pending = 0, queue = Promise.resolve();
-  let status = "";
-  const language = () => document.getElementById("languageSelect")?.value === "es";
-  const tr = (en, es) => language() ? es : en;
+  const publicKey = legacy + ":public:v1";
+  const remoteKey = publicKey + ":remote";
+  const publicPath = "electricityPublic/records";
+  let authSDK, dbSDK, auth, db, account = null, connected = false, loaded = false;
+  let remote = null, status = "", admin = false, working = false, importing = false, oldPrivate = [];
+  let authGeneration = 0;
+  const tr = (en, es) => document.getElementById("languageSelect")?.value === "es" ? es : en;
   const refresh = () => window.electricityHistory?.refresh();
-  function tell(en, es) { status = tr(en, es); refresh(); }
-  const scopedKey = () => legacy + ":user:" + currentUid;
-  const pendingKey = () => legacy + ":pending:" + currentUid;
-  const importedKey = () => legacy + ":imported:" + currentUid;
-  function pendingActions() {
-    try { const value=JSON.parse(localStorage.getItem(pendingKey())||"[]"); return Array.isArray(value)?value:[]; }
+  const tell = (en, es) => { status = tr(en, es); refresh(); };
+  const read = (key) => {
+    try { const rows = JSON.parse(localStorage.getItem(key) || "[]"); return Array.isArray(rows) ? rows.filter(Boolean) : []; }
     catch { return []; }
-  }
-  function addPending(action) {
-    localStorage.setItem(pendingKey(),JSON.stringify([...pendingActions(),action]));
-    localPending=true;
-  }
-  function applyAction(rows,action) {
-    if (action.kind==="clear") return [];
-    if (action.kind==="delete") return rows.filter((r)=>String(r.id)!==String(action.id));
-    if (action.kind==="upsert") return [action.record,...rows.filter((r)=>String(r.id)!==String(action.record.id))];
+  };
+  const save = (key, rows) => localStorage.setItem(key, JSON.stringify(rows));
+  const uid = () => account?.uid || "";
+  const pendingKey = (id = uid()) => legacy + ":public:pending:" + (id || "guest");
+  const pending = (id = uid()) => read(pendingKey(id));
+  const migratedKey = (id = uid()) => legacy + ":public:imported:" + (id || "guest");
+  const same = (a,b) => String(a) === String(b);
+  const allowedId = id => typeof id === "string" && /^[a-zA-Z0-9_%~-]{1,500}$/.test(id);
+  const recordFields = new Set(["id","ownerUid","clientName","unitNumber","checkIn","checkOut","prevReading","currReading",
+    "rateColones","exchangeRate","vatRate","consumption","subtotalColones","vatAmount","totalColones","totalUSD","date","updatedAt",
+    "preparedName","preparedTitle","status","paidAt","workflow","kind","month","closedAt"]);
+  const clean = value => JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(value).filter(([key])=>recordFields.has(key)))));
+  function apply(rows, action) {
+    if (action.kind === "delete") return rows.filter(r => !same(r.id, action.id));
+    if (action.kind === "upsert") return [action.record, ...rows.filter(r => !same(r.id, action.record.id))];
     return rows;
   }
-  function localRecords(key) {
-    try { const data=JSON.parse(localStorage.getItem(key)||"[]"); return Array.isArray(data)?data:[]; }
-    catch { return []; }
+  function syncView() {
+    const rows = remote === null ? read(remoteKey) : remote;
+    if (remote !== null) save(remoteKey, remote);
+    const list = [...pending("guest"), ...(uid() ? pending() : [])].reduce(apply, rows);
+    save(publicKey, list.sort((a,b) => String(b.date || b.closedAt || "").localeCompare(String(a.date || a.closedAt || ""))));
+    refresh();
   }
-  function setPending(value) {
-    localPending = value;
-    if (!value && currentUid) localStorage.removeItem(pendingKey());
+  function withOwner(record) {
+    return {...record, id: String(record.id), ownerUid: record.ownerUid || uid()};
+  }
+  function canEdit(record) {
+    return !!record && (admin || (uid() && record.ownerUid === uid()) ||
+      (!record.ownerUid && pending("guest").some(a => a.kind === "upsert" && same(a.record.id, record.id))));
+  }
+  function addAction(action, id = uid()) {
+    save(pendingKey(id), [...pending(id), {...action, job: crypto.randomUUID?.() || String(Date.now()) + Math.random()}]);
+  }
+  function claimGuest() {
+    const actions = pending("guest");
+    if (!uid() || !actions.length) return;
+    // Store the new queue first; leave the guest queue intact if saving fails.
+    const claimed = actions.map(a => a.kind === "upsert" ? {...a, record:withOwner(a.record)} : a);
+    const jobs = new Set(pending().map(a => a.job));
+    save(pendingKey(), [...pending(), ...claimed.filter(a => !jobs.has(a.job))]);
+    localStorage.removeItem(pendingKey("guest"));
+  }
+  async function drain() {
+    if (working || importing || !connected || !loaded || !uid() || !db) return;
+    working = true;
+    const actor = uid(), key = pendingKey(actor);
+    try {
+      while (actor === uid() && connected && pending(actor).length) {
+        const action = pending(actor)[0];
+        const id = String(action.record?.id ?? action.id);
+        if (!allowedId(id)) throw new Error("Invalid invoice identifier");
+        const ref = dbSDK.ref(db, publicPath + "/" + id);
+        if (action.kind === "upsert") {
+          const record = clean(action.record);
+          await dbSDK.set(ref, record);
+        } else if (action.kind === "delete") {
+          await dbSDK.remove(ref);
+        }
+        // Remove only the confirmed action, retaining later local changes.
+        save(key, pending(actor).filter(a => a.job !== action.job));
+        if (actor === uid()) {
+          syncView();
+        }
+      }
+      if (actor === uid() && !pending(actor).length)
+        tell("Public history · saved in Firebase", "Historial público · guardado en Firebase");
+    } catch (e) {
+      if (actor === uid()) tell("Could not sync; changes remain on this device: " + e.message,
+        "No se pudo sincronizar; los cambios siguen en este dispositivo: " + e.message);
+    } finally {
+      working = false;
+      if (actor !== uid()) drain();
+      refresh();
+    }
+  }
+  function eligibleOld() {
+    if (!uid()) return [];
+    const oldImported = localStorage.getItem(legacy + ":imported:" + uid());
+    const oldGuest = read(legacy);
+    const candidates = [...(oldImported === JSON.stringify(oldGuest) ? [] : oldGuest), ...oldPrivate];
+    const byId = new Map();
+    for (const record of candidates) {
+      if (record && record.id != null && record.kind !== "month-close") byId.set(String(record.id), record);
+    }
+    const imported = new Set(read(migratedKey()).map(String));
+    return [...byId.values()].filter(r => !imported.has(String(r.id)));
+  }
+  const keyPart = id => encodeURIComponent(String(id)).replace(/[^a-zA-Z0-9_%~-]/g, c => "%" + c.charCodeAt(0).toString(16));
+  function matches(a,b) {
+    return a && b && ["clientName","unitNumber","checkIn","checkOut","date","totalUSD"].every(k => same(a[k],b[k]));
+  }
+  async function importRecord(record, actor) {
+    const original = String(record.id);
+    const base = "import_" + keyPart(original);
+    const ids = [base, base + "_" + keyPart(actor)];
+    for (const id of ids) {
+      if (!allowedId(id)) throw new Error("Invalid old invoice identifier");
+      const ref = dbSDK.ref(db, publicPath + "/" + id);
+      const entry = clean({...record, id, ownerUid:actor});
+      const before = (await dbSDK.get(ref)).val();
+      if (matches(before, entry)) return;
+      if (before !== null) continue;
+      try {
+        const result = await dbSDK.runTransaction(ref, existing => existing === null ? entry : undefined, {applyLocally:false});
+        if (result.committed || matches(result.snapshot.val(), entry)) return;
+      } catch (e) {
+        // Another import may have created this ID between the read and the transaction.
+        const after = (await dbSDK.get(ref)).val();
+        if (matches(after, entry)) return;
+        if (!after) throw e;
+      }
+      // A different old invoice with the same ID must not be overwritten.
+    }
+    throw new Error("An old invoice has a conflicting identifier");
+  }
+  async function readPrivate(actor, generation) {
+    oldPrivate = [];
+    if (!actor || account?.isAnonymous) { refresh(); return; }
+    const scoped = read(legacy + ":user:" + actor);
+    try {
+      const snap = await dbSDK.get(dbSDK.ref(db, "electricity/" + actor));
+      const data = snap.val();
+      let rows = data && Array.isArray(data.records) ? data.records : scoped;
+      // Keep pending private edits/deletions within that private history, never the public history.
+      for (const action of read(legacy + ":pending:" + actor)) {
+        rows = action.kind === "clear" ? [] : apply(rows, action);
+      }
+      if (generation === authGeneration) { oldPrivate = rows; refresh(); }
+    } catch {
+      if (generation === authGeneration) { oldPrivate = scoped; refresh(); }
+    }
   }
   const cloud = window.electricCloud = {
-    get uid() { return currentUid; },
-    get connected() { return connected; },
-    get localPending() { return localPending; },
+    get storageKey() { return publicKey; },
+    get uid() { return uid() || null; },
+    get anonymous() { return !!account?.isAnonymous; },
+    get admin() { return admin; },
+    get connected() { return connected && loaded; },
+    get localPending() { return pending("guest").length > 0 || (!!uid() && pending().length > 0); },
     get status() { return status; },
+    canEdit, withOwner,
     async signIn() {
-      if (!authModule || !auth) {
-        tell("Online sign-in is unavailable. Check your connection.",
-          "No se puede abrir el acceso en línea. Revisá la conexión.");
+      if (!auth || !authSDK) { tell("Online sign-in unavailable.", "No se puede ingresar en línea."); return; }
+      if (uid() && pending().length) {
+        tell("Sync pending changes before switching accounts.", "Sincronizá los cambios pendientes antes de cambiar de cuenta.");
         return;
       }
-      try {
-        await authModule.signInWithPopup(auth,new authModule.GoogleAuthProvider());
-      } catch (e) {
-        tell("Sign-in was not completed: "+e.message,"No se completó el ingreso: "+e.message);
-      }
+      try { await authSDK.signInWithPopup(auth, new authSDK.GoogleAuthProvider()); }
+      catch (e) { tell("Sign-in was not completed: " + e.message, "No se completó el ingreso: " + e.message); }
     },
     async signOut() {
-      if (auth && authModule) await authModule.signOut(auth);
+      if (!auth || cloud.localPending) {
+        tell("Sync pending changes before signing out.", "Sincronizá los cambios pendientes antes de salir."); return;
+      }
+      await authSDK.signOut(auth);
     },
     change(action) {
-      if (!currentUid) return;
-      if (!connected || localPending) {
-        addPending(action);
-        tell("Changes were saved on this device, but are not online yet. Reconnect and import them.",
-          "Los cambios quedaron en este dispositivo, pero aún no están en línea. Reconectá y subilos.");
-        return;
-      }
-      pending++;
-      queue = queue.catch(() => {}).then(async () => {
-        if (!recordRef || !currentUid) return;
-        try {
-          const result = await dbModule.runTransaction(recordRef,(current) => {
-            const rows=Array.isArray(current?.records) ? current.records.slice() : [];
-            const next=applyAction(rows,action);
-            return {revision:(Number(current?.revision)||0)+1,records:next,updatedAt:Date.now()};
-          },{applyLocally:false});
-          if (!result.committed) throw new Error("Transaction was not completed");
-          if (pending===1 && !localPending) localStorage.setItem(scopedKey(),JSON.stringify(result.snapshot.val()?.records||[]));
-          if (!localPending) tell("Saved online · available on your devices","Guardado en línea · disponible en tus dispositivos");
-        } catch (e) {
-          addPending(action);
-          tell("Online save failed: "+e.message+". Your changes remain on this device.",
-            "No se guardó en línea: "+e.message+". Los cambios siguen en este dispositivo.");
-        } finally { pending--; refresh(); }
-      });
+      if (action.kind === "clear") return;
+      if (action.kind === "upsert") action = {...action, record:withOwner(action.record)};
+      addAction(action);
+      syncView();
+      if (cloud.connected && uid()) { tell("Saving to Firebase…", "Guardando en Firebase…"); drain(); }
+      else tell("Saved on this device · will sync when connected.", "Guardado en este dispositivo · se sincronizará al conectar.");
     },
-    async importLocal(records) {
-      if (!connected || !recordRef || !currentUid) return;
-      await queue.catch(()=>{});
-      const actions=pendingActions();
-      if (!actions.length && !records.length) return;
-      const legacyFingerprint=JSON.stringify(localRecords(legacy));
-      const isLegacyImport=JSON.stringify(records)===legacyFingerprint;
-      pending++;
+    importable() { return eligibleOld(); },
+    async importLocal() {
+      if (working || importing || !cloud.connected || !uid()) return;
+      const actor = uid(), records = eligibleOld();
+      importing = true;
       try {
-        const result=await dbModule.runTransaction(recordRef,(current) => {
-          const online=Array.isArray(current?.records)?current.records:[];
-          const seen=new Set(online.map((r)=>String(r.id)));
-          const merged=actions.length ? actions.reduce(applyAction,online) :
-            [...online,...records.filter((r)=>!seen.has(String(r.id)))];
-          return {revision:(Number(current?.revision)||0)+1,
-            records:merged,updatedAt:Date.now()};
-        },{applyLocally:false});
-        if (!result.committed) throw new Error("Import did not finish");
-        localStorage.setItem(scopedKey(),JSON.stringify(result.snapshot.val()?.records||[]));
-        if (isLegacyImport) localStorage.setItem(importedKey(),legacyFingerprint);
-        setPending(false);
-        tell("Invoices imported and saved online","Facturas importadas y guardadas en línea");
+        for (const record of records) {
+          if (actor !== uid()) throw new Error("Account changed");
+          await importRecord(record, actor);
+          const key = migratedKey(actor);
+          save(key, [...new Set([...read(key), String(record.id)])]);
+        }
+        tell("Previous invoices published. Private originals were not changed.",
+          "Facturas anteriores publicadas. Los originales privados no se modificaron.");
       } catch(e) {
-        tell("Import failed: "+e.message,"No se pudieron subir los datos: "+e.message);
-      } finally {pending--;refresh()}
+        tell("Import paused: " + e.message, "Importación pausada: " + e.message);
+      } finally { importing = false; refresh(); drain(); }
     },
-    importable() {
-      if (!currentUid || !connected) return [];
-      if (localPending) return pendingActions().length ? pendingActions() : localRecords(scopedKey());
-      const rows=localRecords(legacy);
-      return localStorage.getItem(importedKey())===JSON.stringify(rows) ? [] : rows;
-    },
+    retry() { if (uid()) { claimGuest(); drain(); } },
   };
   if (!config?.apiKey || !config?.databaseURL) {
-    tell("Online storage is not configured.","El guardado en línea no está configurado.");
-    return;
+    tell("Online storage is not configured.", "El guardado en línea no está configurado."); return;
   }
   (async () => {
     try {
       const version="12.19.0";
-      const [app,authSDK,dbSDK]=await Promise.all([
+      const [app,a,d] = await Promise.all([
         import(`https://www.gstatic.com/firebasejs/${version}/firebase-app.js`),
         import(`https://www.gstatic.com/firebasejs/${version}/firebase-auth.js`),
         import(`https://www.gstatic.com/firebasejs/${version}/firebase-database.js`),
       ]);
-      authModule=authSDK;dbModule=dbSDK;
+      authSDK=a; dbSDK=d;
       const client=app.initializeApp(config);
-      auth=authSDK.getAuth(client);
-      database=dbSDK.getDatabase(client);
-      authSDK.onAuthStateChanged(auth,(account) => {
-        if (unsubscribe) unsubscribe();
-        unsubscribe=null;connected=false;recordRef=null;
-        currentUid=account?.uid||null;
-        if (!currentUid) {
-          setPending(false);
-          tell("Local history · sign in to sync devices",
-            "Historial local · ingresá para compartirlo entre dispositivos");
+      auth=a.getAuth(client); db=d.getDatabase(client);
+      d.onValue(d.ref(db, ".info/connected"), snap => {
+        connected = snap.val() === true;
+        if (connected && loaded) drain();
+        refresh();
+      });
+      d.onValue(d.ref(db, publicPath), snap => {
+        loaded=true;
+        remote=Object.values(snap.val() || {}).filter(r => r && r.id !== undefined);
+        syncView();
+        if (!cloud.localPending) tell("Public history · viewable by anyone", "Historial público · visible para cualquier persona");
+        drain();
+      }, error => {
+        loaded=false;
+        tell("Public history unavailable. Firebase rules must be configured.",
+          "Historial público no disponible. Hay que configurar los permisos de Firebase.");
+      });
+      a.onAuthStateChanged(auth, async user => {
+        const generation=++authGeneration;
+        account=user; admin=false; oldPrivate=[];
+        syncView();
+        if (!user) {
+          try { await a.signInAnonymously(auth); }
+          catch(e) { tell("Guest access is not enabled; sign in with Google or wait for Firebase setup.",
+            "El acceso sin cuenta no está habilitado; ingresá con Google o esperá la configuración de Firebase."); }
           return;
         }
-        localPending=pendingActions().length>0;
-        if (!localRecords(scopedKey()).length && localRecords(legacy).length &&
-            localStorage.getItem(importedKey())!==JSON.stringify(localRecords(legacy))) {
-          localStorage.setItem(scopedKey(),JSON.stringify(localRecords(legacy)));
-          localPending=true;
-        }
-        tell("Connecting to online history…","Conectando el historial en línea…");
-        recordRef=dbSDK.ref(database,`electricity/${currentUid}`);
-        unsubscribe=dbSDK.onValue(recordRef,(snapshot) => {
-          const remote=snapshot.val();
-          connected=true;
-          const online=Array.isArray(remote?.records)?remote.records:[];
-          if (pending || localPending) {
-            tell("This device has changes to upload. Use the import button after reviewing.",
-              "Este dispositivo tiene cambios por subir. Revisalos y usá el botón para importarlos.");
-            return;
-          }
-          const scoped=localRecords(scopedKey());
-          if (!remote && scoped.length) {
-            localPending=true;
-            tell("Local invoices are ready to upload. Use the import button.",
-              "Hay facturas locales listas para subir. Usá el botón de importación.");
-            return;
-          }
-          localStorage.setItem(scopedKey(),JSON.stringify(online));
-          tell("Saved online · available on your devices",
-            "Guardado en línea · disponible en tus dispositivos");
-        },(error) => {
-          connected=false;
-          const denied=String(error.code||error.message).toLowerCase().includes("permission");
-          tell(denied ? "Firebase rules must allow your private electricity history."
-            : "Online history could not be opened: "+error.message,
-            denied ? "Falta habilitar el historial privado de electricidad en las reglas de Firebase."
-            : "No se pudo abrir el historial en línea: "+error.message);
-        });
-      },(error)=>tell("Sign-in error: "+error.message,"Error al ingresar: "+error.message));
+        claimGuest(); syncView();
+        try {
+          const snap=await d.get(d.ref(db, "electricityPublicAdmins/" + user.uid));
+          if (generation === authGeneration) { admin=snap.val() === true; refresh(); }
+        } catch {}
+        if (generation === authGeneration) { readPrivate(user.uid, generation); drain(); }
+      });
     } catch(e) {
-      tell("Online storage could not load. Local history still works.",
-        "No se pudo cargar el guardado en línea. El historial local sigue funcionando.");
+      tell("Online storage could not load. Changes stay on this device.",
+        "No se pudo cargar el historial en línea. Los cambios quedan en este dispositivo.");
     }
   })();
 })();
