@@ -1,8 +1,8 @@
-const CACHE_NAME = "mc-electricity-v6-estimate";
+const CACHE_NAME = "mc-electricity-v7-estimate";
 const BASE = "/CALCULADORA-ELECTRICIDAD-";
 const ASSETS = [BASE + "/", BASE + "/index.html", BASE + "/manifest.json",
   BASE + "/electricity-icon.svg", BASE + "/monte_carlo_hero.png",
-  BASE + "/electricity-features.css", BASE + "/electricity-features.js", BASE + "/electricity-features.js?v=20261228-estimate-1",
+  BASE + "/electricity-features.css", BASE + "/electricity-features.js", BASE + "/electricity-features.js?v=20261228-estimate-2",
   BASE + "/electricity-xlsx.js", BASE + "/electricity-config.js", BASE + "/electricity-cloud.js"];
 self.addEventListener("install", (event) => {
   self.skipWaiting();

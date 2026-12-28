@@ -163,8 +163,8 @@
     document.querySelector('label[for="vatRate"]').textContent=legacy?tr("VAT (%)","IVA (%)"):tr("Electricity VAT (%)","IVA electricidad (%)");
     document.querySelector("#rates .info-box").textContent=legacy
       ?tr("Editing a previous invoice: its original manual calculation is retained.","Editando un cobro anterior: se conserva su cálculo manual original.")
-      :tr("Reservation estimate (2025–2026 reference rates). Includes fixed charge, lighting 6%, firefighters 2.25%, 10% service and applicable VAT. Not an official ICE bill. Exchange rate is editable.",
-          "Estimación de reserva (tarifas de referencia 2025–2026). Incluye cargo fijo, alumbrado 6%, bomberos 2,25%, servicio 10% e IVA aplicable. No es factura oficial del ICE. El tipo de cambio se puede editar.");
+      :tr("Reservation estimate (2025–2026 reference rates). Includes fixed charge, lighting 6%, firefighters 2.25%, 10% service and applicable VAT. Exchange rate is editable.",
+          "Estimación de reserva (tarifas de referencia 2025–2026). Incluye cargo fijo, alumbrado 6%, bomberos 2,25%, servicio 10% e IVA aplicable. El tipo de cambio se puede editar.");
     if(legacy) return;
     const valid=$("prevReading").value!=="" && $("currReading").value!=="" && inputNumber("prevReading")>=0;
     const estimate=valid?reservationEstimate(inputNumber("currReading")-inputNumber("prevReading")):null;

@@ -761,7 +761,7 @@ html.embedded .wrap{width:min(100% - 32px,1180px)}
     <div class="field"><label for="exchangeRate">Exchange Rate (₡ per $1)</label><input type="number" id="exchangeRate" value="510" min="1" step="0.01"></div>
     <div class="field"><label for="vatRate">VAT (%)</label><input type="number" id="vatRate" value="13" min="0" max="100" step="0.01"></div>
   </div>
-  <div class="info-box">Reservation estimate (2025–2026 reference rates), including fixed charge, lighting, firefighters, service and applicable VAT. Not an official ICE bill.</div>
+  <div class="info-box">Reservation estimate (2025–2026 reference rates), including fixed charge, lighting, firefighters, service and applicable VAT.</div>
 </section>
 
 <section class="card">
@@ -960,7 +960,7 @@ function generatePrint(r,preparedName,preparedTitle){
     <div class="panel"><div class="title">${invoiceText("Charges","Cargos")}</div><div class="row"><span>${invoiceText("Rate/kWh","Tarifa/kWh")}</span><b>₡${r.rateColones.toFixed(2)}</b></div><div class="row"><span>${invoiceSubtotalLabel(r)}</span><b>${fmtCRC(r.subtotalColones)}</b></div><div class="row"><span>${invoiceVatLabel(r)}</span><b>${fmtCRC(r.vatAmount)}</b></div><div class="row"><span>${invoiceText("Total CRC","Total en colones")}</span><b>${fmtCRC(r.totalColones)}</b></div><div class="row"><span>${invoiceText("Exchange","Tipo de cambio")}</span><b>₡${r.exchangeRate.toFixed(2)}</b></div></div>
   </div>
   <div class="totals"><div class="total"><div class="muted">${invoiceText("TOTAL USD","TOTAL EN DÓLARES")}</div><div class="amount">${fmtUSD(r.totalUSD)}</div></div><div class="total"><div class="muted">${invoiceText("TOTAL CRC","TOTAL EN COLONES")}</div><div class="amount">${fmtCRC(r.totalColones)}</div></div></div>
-  <div class="foot">${isReservationEstimate(r)?invoiceText("Reservation estimate · includes fixed charge, lighting, firefighters, 10% service and applicable VAT. Not an official ICE invoice.","Estimación de reserva · incluye cargo fijo, alumbrado, bomberos, servicio del 10% e IVA aplicable. No es factura oficial del ICE.")+"<br>":""}${invoiceText("Generated on","Generado el")} ${todayStr} · Monte Carlo Condominiums${(preparedName||preparedTitle)?'<br><br>'+invoiceText("Prepared by","Preparado por")+' '+escapeHTML(preparedName||'')+(preparedTitle?' · '+escapeHTML(preparedTitle):''):''}</div>
+  <div class="foot">${isReservationEstimate(r)?invoiceText("Reservation estimate · includes fixed charge, lighting, firefighters, 10% service and applicable VAT.","Estimación de reserva · incluye cargo fijo, alumbrado, bomberos, servicio del 10% e IVA aplicable.")+"<br>":""}${invoiceText("Generated on","Generado el")} ${todayStr} · Monte Carlo Condominiums${(preparedName||preparedTitle)?'<br><br>'+invoiceText("Prepared by","Preparado por")+' '+escapeHTML(preparedName||'')+(preparedTitle?' · '+escapeHTML(preparedTitle):''):''}</div>
   
 
 
@@ -1083,7 +1083,7 @@ function buildInvoicePDF(r, preparedName, preparedTitle){
 
   if(isReservationEstimate(r)){
     doc.setFont("helvetica","normal");doc.setFontSize(8);
-    const note=doc.splitTextToSize(invoiceText("Reservation estimate: includes fixed charge, lighting, firefighters, 10% service and applicable VAT. Not an official ICE invoice.","Estimación de reserva: incluye cargo fijo, alumbrado, bomberos, servicio del 10% e IVA aplicable. No es factura oficial del ICE."),right-left);
+    const note=doc.splitTextToSize(invoiceText("Reservation estimate: includes fixed charge, lighting, firefighters, 10% service and applicable VAT.","Estimación de reserva: incluye cargo fijo, alumbrado, bomberos, servicio del 10% e IVA aplicable."),right-left);
     doc.text(note,left,y);y+=note.length*11;
   }
   y += 10;
@@ -1178,7 +1178,7 @@ const UI_TRANSLATIONS = [
   ['label[for="clientName"]','Nombre del cliente'],['label[for="unitNumber"]','Número de unidad'],['label[for="checkIn"]','Fecha de entrada'],['label[for="checkOut"]','Fecha de salida'],
   ['label[for="prevReading"]','Lectura de entrada (kWh)'],['label[for="currReading"]','Lectura de salida (kWh)'],['label[for="consumption"]','Consumo'],
   ['label[for="rateColones"]','Tarifa por kWh (₡)'],['label[for="exchangeRate"]','Tipo de cambio (₡ por $1)'],['label[for="vatRate"]','IVA (%)'],
-  ['.info-box','Estimación de reserva (tarifas de referencia 2025–2026), con cargo fijo, alumbrado, bomberos, servicio e IVA aplicable. No es una factura oficial del ICE.'],
+  ['.info-box','Estimación de reserva (tarifas de referencia 2025–2026), con cargo fijo, alumbrado, bomberos, servicio e IVA aplicable.'],
   ['label[for="preparedName"]','Nombre de quien prepara'],['label[for="preparedTitle"]','Puesto'],
   ['.actions .btn-secondary','Limpiar'],['.actions .btn-primary','Calcular cobro'],
   ['.result-title small','RESULTADO DEL COBRO'],['.result-title h2','Resumen de factura'],['.total-box .label','Total a pagar (USD)'],
@@ -1208,7 +1208,7 @@ let preferred='es';try{preferred=localStorage.getItem('mc_electricity_lang')||'e
 setLanguage(preferred);
 </script>
 <script src="electricity-xlsx.js?v=20260928-2"></script>
-<script src="electricity-features.js?v=20261228-estimate-1"></script>
+<script src="electricity-features.js?v=20261228-estimate-2"></script>
 <script src="electricity-config.js?v=20260928-2"></script>
 <script src="electricity-cloud.js?v=20261228-public-1"></script>
 <script>
