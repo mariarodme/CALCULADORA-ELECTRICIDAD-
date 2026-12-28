@@ -649,7 +649,7 @@ main{padding:36px 0 70px}
 @media(max-width:560px){.wrap{width:calc(100% - 30px)}.nav{grid-template-columns:1fr;align-items:center;gap:8px;padding:12px 0}.brand{font-size:25px!important;min-width:0!important;text-align:center}.tabs{flex-direction:row;justify-content:center;gap:9px}.tabs .tab-btn{font-size:11px;padding:8px 3px}.language-control select{max-width:100px;font-size:11px;padding:7px 6px}.hero{height:230px}.hero-copy{left:18px;right:18px}.hero-copy h1{font-size:38px!important}.hero-copy small{font-size:11px}.hero-copy .sub{font-size:11px}main{padding:25px 0 55px}.section-intro h2{font-size:30px}.fields,.fields.three{grid-template-columns:1fr;gap:15px}.actions{flex-direction:column-reverse}.actions button{width:100%}.result-rows{grid-template-columns:repeat(2,minmax(0,1fr))}.result-row:nth-child(n){border-right:1px solid var(--line)}.result-row:nth-child(2n){border-right:0}.result-actions{display:grid;grid-template-columns:1fr 1fr}.result-actions button{width:100%;padding:10px}.history-item-details{grid-template-columns:repeat(2,1fr)}.history-actions{display:grid;grid-template-columns:1fr 1fr}.history-actions button{width:100%}.footer-inner{grid-template-columns:1fr 1fr}.footer-brand,.footer-copy{grid-column:1/-1}}
 @media(max-width:380px){.nav{grid-template-columns:1fr}.brand{text-align:center}.tabs{justify-content:center}.result-rows{grid-template-columns:1fr}.result-row:nth-child(n){border-right:0}}
 </style>
-<link rel="stylesheet" href="electricity-features.css?v=20260928-3">
+<link rel="stylesheet" href="electricity-features.css?v=20261228-tools-1">
 <style>
 html.embedded header{position:static;box-shadow:none;border-bottom:1px solid #e1e0d8}
 html.embedded header .brand,html.embedded header .nav-links,html.embedded .hero,html.embedded footer,html.embedded .install-banner{display:none!important}
@@ -682,6 +682,7 @@ html.embedded .wrap{width:min(100% - 32px,1180px)}
     <button class="tab-btn active" id="overviewTab" onclick="showPage('overview',this)">Resumen</button>
     <button class="tab-btn" onclick="showPage('calculator',this)">Calculator</button>
     <button class="tab-btn" onclick="showPage('history',this)">History</button>
+    <button class="tab-btn" id="toolsTab" onclick="showPage('tools',this)">Simulator</button>
   </div>
 </div>
 </header>
@@ -703,6 +704,12 @@ html.embedded .wrap{width:min(100% - 32px,1180px)}
     <button type="button" class="btn-primary" id="overviewNew">+ Nuevo cobro</button>
   </div>
   <div class="electric-overview-cards" id="overviewCards"></div>
+  <section class="electric-overview-panel" aria-labelledby="monthStatsTitle">
+    <div class="electric-panel-head"><div><h3 id="monthStatsTitle">Estadísticas del mes</h3><p id="monthStatsHint"></p></div></div>
+    <div class="electric-stat-grid" id="monthStats"></div>
+    <h4 class="unit-chart-title" id="unitChartTitle">Consumo por condominio</h4>
+    <div id="unitChart" class="unit-chart"></div>
+  </section>
   <section class="electric-overview-panel">
     <div class="electric-panel-head"><div><h3 id="overviewTasksTitle">Por atender</h3><p id="overviewTasksHint"></p></div><button type="button" class="btn-secondary" id="overviewHistory">Ver historial</button></div>
     <div id="overviewTasks"></div>
@@ -770,6 +777,14 @@ html.embedded .wrap{width:min(100% - 32px,1180px)}
     <div class="field"><label for="preparedName">Staff Name</label><input type="text" id="preparedName"></div>
     <div class="field"><label for="preparedTitle">Job Title</label><input type="text" id="preparedTitle"></div>
   </div>
+  <div class="staff-quick" role="group" aria-labelledby="staffQuickLabel">
+    <span id="staffQuickLabel">Selección rápida</span>
+    <div class="staff-quick-buttons">
+      <button type="button" data-staff="Beatriz" aria-pressed="false">Beatriz</button>
+      <button type="button" data-staff="Karen" aria-pressed="false">Karen</button>
+      <button type="button" data-staff="Cristian" aria-pressed="false">Cristian</button>
+    </div>
+  </div>
 </section>
 
 </div>
@@ -805,6 +820,37 @@ html.embedded .wrap{width:min(100% - 32px,1180px)}
 </div></main>
 </div>
 
+<div class="page" id="page-tools">
+<main><div class="wrap">
+  <div class="section-intro"><small>MONTE CARLO · ELECTRICIDAD</small><h2 id="toolsTitle">Simulador y tarifas</h2></div>
+  <div class="electric-tools-grid">
+    <section class="electric-overview-panel" aria-labelledby="simHeading">
+      <div class="electric-panel-head"><div><h3 id="simHeading">Simulador de consumo</h3><p id="simHint">Estimá un cobro sin guardar una factura.</p></div></div>
+      <div class="fields sim-fields">
+        <div class="field"><label for="simConsumption" id="simConsumptionLabel">Consumo (kWh)</label><input type="number" id="simConsumption" min="0.01" step="0.01" inputmode="decimal" placeholder="300"></div>
+        <div class="field"><label for="simExchange" id="simExchangeLabel">Tipo de cambio (₡ por $1)</label><input type="number" id="simExchange" min="0.01" step="0.01" value="510" inputmode="decimal"></div>
+      </div>
+      <div class="sim-total" id="simTotal" aria-live="polite"><span id="simTotalLabel">Total estimado</span><strong id="simUSD">—</strong><span id="simCRC">—</span></div>
+      <div id="simDetails" class="sim-details"></div>
+      <p class="sim-note" id="simNote"></p>
+      <button type="button" id="simClear" class="btn-secondary">Limpiar</button>
+      <details class="appliance-tools">
+        <summary id="applianceTitle">Estimación por electrodomésticos</summary>
+        <p id="applianceHint"></p>
+        <div id="applianceChoices" class="appliance-choices"></div>
+        <button type="button" class="btn-secondary" id="applyAppliances">Usar consumo estimado</button>
+      </details>
+    </section>
+    <section class="electric-overview-panel" aria-labelledby="tariffTableTitle">
+      <div class="electric-panel-head"><div><h3 id="tariffTableTitle">Tarifas por bloques</h3><p id="tariffTableHint"></p></div></div>
+      <div class="tariff-table-scroll">
+        <table class="tariff-table"><thead><tr><th id="tariffBlockLabel" scope="col">Consumo mensual</th><th id="tariffRateLabel" scope="col">₡/kWh</th><th id="tariffFixedLabel" scope="col">Cargo fijo</th></tr></thead><tbody id="tariffRows"></tbody></table>
+      </div>
+      <p class="sim-note" id="tariffNote"></p>
+    </section>
+  </div>
+</div></main></div>
+
 <div class="page" id="page-history">
 <main><div class="wrap">
   <div class="history-head">
@@ -829,13 +875,14 @@ html.embedded .wrap{width:min(100% - 32px,1180px)}
 <script>
 // BEGIN RESERVATION ESTIMATE 2026
 // Reservation estimate matching the observed 2025-2026 calculator, NOT the ICE utility bill.
+function reservationTariffBlocks(){return [[140,5614,114743],[195,6347,216373],[250,7379,320813],[370,8578,394342],[Infinity,9970,792429]]}
 function reservationEstimate(kwh, exchangeRate=510) {
   if (!Number.isFinite(kwh) || kwh<=0 || !Number.isFinite(exchangeRate) || exchangeRate<=0) return null;
   // Readings accept hundredths; compare thresholds without floating-point subtraction artifacts.
   const consumption=Math.round(kwh*100)/100;
   if (consumption<=0) return null;
   // Continuous cutoffs avoid discontinuities for fractional meter readings (e.g. 140.50).
-  const blocks=[[140,5614,114743],[195,6347,216373],[250,7379,320813],[370,8578,394342],[Infinity,9970,792429]];
+  const blocks=reservationTariffBlocks();
   const [limit,rate,fixed]=blocks.find(b=>consumption<=b[0]);
   const energy=Math.round(consumption*rate);
   const base=energy+fixed;
@@ -872,6 +919,24 @@ function reservationChargeRows(r){
   [invoiceText("Service VAT (13%)","IVA servicio (13%)"),d.serviceVat]];
 }
 // END RESERVATION ESTIMATE 2026
+// BEGIN MONTH STATISTICS
+function summarizeElectricityMonth(rows){
+  const invoices=rows.filter(r=>r.workflow!=="draft");
+  const valid=value=>value!==null&&value!==""&&value!==undefined&&Number.isFinite(Number(value))&&Number(value)>=0;
+  const number=value=>valid(value)?Number(value):0;
+  const sum=(items,key)=>items.reduce((total,r)=>total+number(r[key]),0);
+  const average=key=>{const items=invoices.filter(r=>valid(r[key]));return items.length?sum(items,key)/items.length:null};
+  const groups=new Map();
+  for(const r of invoices){
+    const unit=String(r.unitNumber||"").trim().replace(/^0+(?=\d+$)/,"")||"—";
+    if(!groups.has(unit))groups.set(unit,{unit,count:0,consumption:0,totalUSD:0});
+    const row=groups.get(unit);row.count++;row.consumption+=number(r.consumption);row.totalUSD+=number(r.totalUSD);
+  }
+  return {count:invoices.length,totalUSD:sum(invoices,"totalUSD"),totalCRC:sum(invoices,"totalColones"),
+    paidUSD:sum(invoices.filter(r=>r.status==="paid"),"totalUSD"),avgConsumption:average("consumption"),avgUSD:average("totalUSD"),
+    units:[...groups.values()].sort((a,b)=>b.consumption-a.consumption||a.unit.localeCompare(b.unit,undefined,{numeric:true}))};
+}
+// END MONTH STATISTICS
 function showPage(name,btn){
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
@@ -891,7 +956,7 @@ function updateConsumption(){
 function formatDate(dateStr){if(!dateStr)return'—';var p=dateStr.split('-');return p[2]+'/'+p[1]+'/'+p[0]}
 function formatDateLong(dateStr){if(!dateStr)return'—';var p=dateStr.split('-'),d=new Date(Number(p[0]),Number(p[1])-1,Number(p[2]));return d.toLocaleDateString(getLanguage()==='es'?'es-CR':'en-US',{day:'numeric',month:'long',year:'numeric'})}
 function calculate(){alert(invoiceText('The calculator is still loading. Refresh the page and try again.','La calculadora todavía está cargando. Actualizá la página e intentá de nuevo.'))}
-function clearForm(){document.querySelectorAll('input:not([readonly])').forEach(function(i){if(i.id==='exchangeRate')i.value='510';else if(i.id==='vatRate')i.value='13';else i.value=''});document.getElementById('consumption').value='';document.getElementById('resultPanel').classList.remove('visible')}
+function clearForm(){document.querySelectorAll('#page-calculator input:not([readonly])').forEach(function(i){if(i.id==='exchangeRate')i.value='510';else if(i.id==='vatRate')i.value='13';else i.value=''});document.getElementById('consumption').value='';document.getElementById('resultPanel').classList.remove('visible')}
 function saveToHistory(record){var history=getHistory();history.unshift(record);if(history.length>100)history=history.slice(0,100);localStorage.setItem('mc_electricity_history',JSON.stringify(history))}
 function getHistory(){try{return JSON.parse(localStorage.getItem('mc_electricity_history'))||[]}catch(e){return[]}}
 function clearHistory(){if(confirm(invoiceText('Delete all invoice history?','¿Eliminar todo el historial de facturas?'))){localStorage.removeItem('mc_electricity_history');renderHistory()}}
@@ -983,7 +1048,7 @@ function scrollToSection(id){
   if(el){ el.scrollIntoView({behavior:'smooth',block:'start'}); }
 }
 function activateCalculator(){
-  var btn=document.querySelector('.tab-btn');
+  var btn=document.querySelector('.tab-btn[onclick*="calculator"]');
   showPage('calculator',btn);
 }
 function goHome(){
@@ -995,8 +1060,8 @@ function goBilling(){
   setTimeout(function(){scrollToSection('billing')},80);
 }
 function goRates(){
-  activateCalculator();
-  setTimeout(function(){scrollToSection('rates')},80);
+  showPage('tools',document.getElementById('toolsTab'));
+  setTimeout(function(){scrollToSection('toolsTitle')},80);
 }
 function goHistory(){
   var btn=document.querySelector('.tab-btn[onclick*="history"]');
@@ -1208,7 +1273,7 @@ let preferred='es';try{preferred=localStorage.getItem('mc_electricity_lang')||'e
 setLanguage(preferred);
 </script>
 <script src="electricity-xlsx.js?v=20260928-2"></script>
-<script src="electricity-features.js?v=20261228-estimate-2"></script>
+<script src="electricity-features.js?v=20261228-tools-1"></script>
 <script src="electricity-config.js?v=20260928-2"></script>
 <script src="electricity-cloud.js?v=20261228-public-1"></script>
 <script>

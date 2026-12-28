@@ -80,3 +80,45 @@
 .is-closed .invoice-badges span:last-child{color:#67706a;border-color:#d4d7d1;background:#f4f5f1}
 @media(max-width:740px){.electric-overview-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.electric-panel-head{align-items:flex-start;flex-wrap:wrap}}
 @media(max-width:520px){.electric-overview-top{align-items:stretch;flex-direction:column}.electric-overview-top>*{width:100%}.electric-overview-cards{gap:9px}.electric-overview-card{min-height:115px;padding:14px}.electric-overview-card strong{font-size:32px}.electric-overview-panel,.invoice-settings{padding:17px}.overview-task{align-items:flex-start;flex-direction:column;gap:5px}}
+
+/* Supplemental tools use the existing Monte Carlo palette and typography. */
+.staff-quick{margin-top:16px;display:flex;flex-direction:column;gap:8px}
+.staff-quick>span{font-size:12px;font-weight:700;color:#4b5b4f}
+.staff-quick-buttons{display:flex;flex-wrap:wrap;gap:8px}
+.staff-quick-buttons button{font:inherit;font-size:13px;font-weight:600;line-height:1.25;padding:9px 13px;border:1px solid #cbd1c8;border-radius:7px;background:#fffdfa;color:#3e5845;cursor:pointer}
+.staff-quick-buttons button[aria-pressed="true"]{background:#405843;color:white;border-color:#405843}
+.staff-quick-buttons button:focus-visible{outline:2px solid #806339;outline-offset:2px}
+.electric-stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px;margin:18px 0 22px}
+.electric-stat{border:1px solid #e1e4db;background:#f8f9f5;padding:15px 13px;border-radius:8px;min-width:0;display:flex;flex-direction:column;gap:9px}
+.electric-stat>span,.electric-stat small{font-size:12px;color:#5f6c62;line-height:1.45}
+.electric-stat strong{font:normal 22px/1.2 Georgia,serif;color:#364d3a;overflow-wrap:anywhere}
+.unit-chart-title{font:normal 19px Georgia,serif;margin:18px 0 14px;color:#314a36}
+.unit-chart{display:grid;gap:13px}
+.unit-chart-label{display:flex;justify-content:space-between;gap:14px;font-size:13px;color:#425447}
+.unit-chart-label strong{overflow-wrap:anywhere;min-width:0}
+.unit-chart-label span{text-align:right;flex-shrink:0}
+.unit-chart-track{height:9px;background:#e9eee6;border-radius:9px;margin-top:6px;overflow:hidden}
+.unit-chart-bar{height:100%;background:#637c63;border-radius:9px}
+.electric-tools-grid{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:16px;align-items:start}
+.electric-tools-grid>.electric-overview-panel{margin:0;min-width:0}
+.sim-fields{margin:18px 0}
+.sim-total{padding:19px 20px;display:grid;gap:7px;border-radius:9px;background:#405844;color:white;margin:18px 0}
+.sim-total>span{font-size:13px}
+.sim-total strong{font:400 34px/1.1 Georgia,serif;overflow-wrap:anywhere}
+.sim-details>div{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:8px 0;border-bottom:1px solid #e8e7df;font-size:13px}
+.sim-details strong{text-align:right;overflow-wrap:anywhere}
+.sim-note{font-size:12px;line-height:1.5;margin:14px 0!important;color:#627067}
+.tariff-table-scroll{overflow-x:auto;margin:17px 0}
+.tariff-table{width:100%;border-collapse:collapse;text-align:left;font-size:13px;white-space:nowrap}
+.tariff-table th,.tariff-table td{padding:12px 9px;border-bottom:1px solid #e1e4db}
+.tariff-table th{font-size:11px;color:#546357;background:#f1f4ee}
+.tariff-table td:not(:first-child),.tariff-table th:not(:first-child){text-align:right}
+.tariff-table .tariff-selected{background:#e5eee0;color:#344d38;font-weight:700}
+.appliance-tools{margin-top:22px;border-top:1px solid #dedfd5;padding-top:16px}
+.appliance-tools summary{cursor:pointer;font-weight:600;color:#405844}
+.appliance-tools>p{font-size:12px;color:#657469;line-height:1.5;margin:10px 0}
+.appliance-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:14px 0}
+.appliance-choices label{display:flex;align-items:flex-start;gap:7px;font-size:12px;color:#405844;border:1px solid #dedfd5;border-radius:7px;padding:11px;cursor:pointer}
+.appliance-choices input{margin-top:2px;accent-color:#405844;flex-shrink:0}
+@media(max-width:800px){.electric-tools-grid{grid-template-columns:1fr}}
+@media(max-width:560px){.tabs{flex-wrap:wrap;gap:8px}.electric-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.electric-stat strong{font-size:19px}.unit-chart-label{flex-direction:column;gap:3px}.unit-chart-label span{text-align:left}.appliance-choices{grid-template-columns:1fr}.tariff-table th,.tariff-table td{padding:10px 6px;font-size:12px}}

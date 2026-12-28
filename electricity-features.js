@@ -75,6 +75,135 @@
       </div>
     </section>`);
 
+  function formatAmount(n,digits=2){return Number(n).toLocaleString(tr("en-US","es-CR"),{minimumFractionDigits:digits,maximumFractionDigits:digits});}
+  function formatUSD(n){return "$"+formatAmount(n);}
+  function formatCRC(n){return "₡"+formatAmount(n);}
+  function syncStaffQuick(){
+    const name=$("preparedName").value.trim().toLowerCase();
+    document.querySelectorAll(".staff-quick button[data-staff]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.staff.toLowerCase()===name)));
+  }
+  $("preparedName").addEventListener("input",syncStaffQuick);
+  document.querySelectorAll(".staff-quick button[data-staff]").forEach(button=>{
+    button.onclick=()=>{$("preparedName").value=button.dataset.staff;syncStaffQuick();};
+  });
+  function renderMonthStats(rows){
+    const s=summarizeElectricityMonth(rows);
+    $("monthStatsTitle").textContent=tr("Monthly statistics","Estadísticas del mes");
+    $("monthStatsHint").textContent=tr("Invoices for the selected check-out month, excluding drafts.","Facturas del mes de salida seleccionado, sin incluir borradores.");
+    $("unitChartTitle").textContent=tr("Consumption by condo","Consumo por condominio");
+    const entries=[
+      [tr("Issued invoices","Facturas emitidas"),String(s.count),""],
+      [tr("Total issued","Total emitido"),formatUSD(s.totalUSD),formatCRC(s.totalCRC)],
+      [tr("Paid from these invoices","Pagado de estas facturas"),formatUSD(s.paidUSD),""],
+      [tr("Average consumption","Consumo promedio"),s.avgConsumption===null?"—":formatAmount(s.avgConsumption,1)+" kWh",""],
+      [tr("Average invoice","Costo promedio"),s.avgUSD===null?"—":formatUSD(s.avgUSD),""]
+    ];
+    $("monthStats").replaceChildren();
+    for(const [label,value,detail] of entries){
+      const card=document.createElement("div");card.className="electric-stat";
+      const l=document.createElement("span");l.textContent=label;
+      const v=document.createElement("strong");v.textContent=value;card.append(l,v);
+      if(detail){const d=document.createElement("small");d.textContent=detail;card.append(d);}
+      $("monthStats").append(card);
+    }
+    const chart=$("unitChart");chart.replaceChildren();
+    if(!s.units.length){const p=document.createElement("p");p.className="overview-empty";p.textContent=tr("No issued invoices for this month.","No hay facturas emitidas en este mes.");chart.append(p);return;}
+    const max=Math.max(1,...s.units.map(u=>u.consumption));
+    for(const unit of s.units){
+      const row=document.createElement("div");row.className="unit-chart-row";
+      const label=document.createElement("div");label.className="unit-chart-label";
+      const name=document.createElement("strong");name.textContent=tr("Condo ","Condo ")+unit.unit;
+      const value=document.createElement("span");value.textContent=formatAmount(unit.consumption,1)+" kWh · "+formatUSD(unit.totalUSD);
+      label.append(name,value);
+      const track=document.createElement("div");track.className="unit-chart-track";track.setAttribute("aria-hidden","true");
+      const bar=document.createElement("div");bar.className="unit-chart-bar";bar.style.width=(unit.consumption/max*100)+"%";track.append(bar);
+      row.append(label,track);chart.append(row);
+    }
+  }
+  function renderTariffTable(consumption){
+    const rows=$("tariffRows");rows.replaceChildren();
+    const blocks=reservationTariffBlocks();
+    const chosen=Number.isFinite(consumption)&&consumption>0?blocks.findIndex(b=>consumption<=b[0]):-1;
+    for(let i=0;i<blocks.length;i++){
+      const [limit,rate,fixed]=blocks[i],lower=i?blocks[i-1][0]:0;
+      const label=i===0?"0 – 140":limit===Infinity?"> "+lower:"> "+lower+" – "+limit;
+      const row=document.createElement("tr");
+      if(i===chosen){row.className="tariff-selected";row.setAttribute("aria-current","true");}
+      for(const value of [label,formatCRC(rate/100),formatCRC(fixed/100)]){
+        const cell=document.createElement("td");cell.textContent=value;row.append(cell);
+      }
+      rows.append(row);
+    }
+  }
+  function renderSimulator(){
+    const consumption=Number($("simConsumption").value),exchange=Number($("simExchange").value);
+    const r=$("simConsumption").value!==""&&$("simExchange").value!==""?reservationEstimate(consumption,exchange):null;
+    const detail=$("simDetails");detail.replaceChildren();
+    $("simUSD").textContent=r&&Number.isFinite(r.totalUSD)?formatUSD(r.totalUSD):"—";
+    $("simCRC").textContent=r&&Number.isFinite(r.totalColones)?formatCRC(r.totalColones):"—";
+    renderTariffTable(r?.consumption);
+    if(!r||!Number.isFinite(r.totalUSD)){
+      $("simNote").textContent=tr("Enter a positive consumption and a valid exchange rate. Nothing is saved.","Ingresá un consumo mayor a cero y un tipo de cambio válido. No se guarda ningún registro.");return;
+    }
+    const entries=[
+      [tr("Block rate per kWh","Tarifa del bloque por kWh"),formatCRC(r.rateColones)],
+      [tr("Energy","Energía"),formatCRC(r.energy)],
+      [tr("Fixed charge","Cargo fijo"),formatCRC(r.fixed)],
+      [tr("Public lighting (6%)","Alumbrado (6%)"),formatCRC(r.lighting)],
+      [tr("Firefighters (2.25%)","Bomberos (2,25%)"),formatCRC(r.firefighters)],
+      [tr("Electricity VAT","IVA electricidad"),formatCRC(r.electricityVat)],
+      [tr("Service (10%)","Servicio (10%)"),formatCRC(r.service)],
+      [tr("Service VAT (13%)","IVA servicio (13%)"),formatCRC(r.serviceVat)]
+    ];
+    for(const [label,value] of entries)detail.append(previewRow(label,value));
+    $("simNote").textContent=tr("Reservation estimate. This simulation does not create an invoice or modify the history.","Estimación de reserva. Esta simulación no crea facturas ni modifica el historial.");
+  }
+  const appliancePresets=[
+    ["ac","Air conditioning","Aires acondicionados",180],
+    ["fridge","Refrigerator","Refrigerador",45],
+    ["laundry","Washer / dryer","Lavadora / secadora",60],
+    ["tv","TV and electronics","TV y electrónicos",35],
+    ["lights","Lighting","Iluminación",30],
+    ["other","Other equipment","Otros equipos",50]
+  ];
+  function renderApplianceChoices(){
+    const checked=new Set([...$("applianceChoices").querySelectorAll("input:checked")].map(input=>input.value));
+    $("applianceChoices").replaceChildren();
+    for(const [id,en,es,kwh] of appliancePresets){
+      const label=document.createElement("label");
+      const input=document.createElement("input");input.type="checkbox";input.value=id;input.checked=checked.has(id);
+      const title=document.createElement("span");title.textContent=tr(en,es)+" · ~"+kwh+" kWh";
+      label.append(input,title);$("applianceChoices").append(label);
+    }
+  }
+  $("applyAppliances").onclick=()=>{
+    const selected=new Set([...$("applianceChoices").querySelectorAll("input:checked")].map(input=>input.value));
+    const total=appliancePresets.reduce((n,[id,,,kwh])=>n+(selected.has(id)?kwh:0),0);
+    $("simConsumption").value=total>0?String(total):"";renderSimulator();
+  };
+  for(const id of ["simConsumption","simExchange"]) $(id).addEventListener("input",renderSimulator);
+  $("simClear").onclick=()=>{$("simConsumption").value="";$("applianceChoices").querySelectorAll("input").forEach(input=>input.checked=false);renderSimulator();};
+  function localeTools(){
+    $("staffQuickLabel").textContent=tr("Quick selection","Selección rápida");
+    $("toolsTab").textContent=tr("Simulator","Simulador");
+    $("toolsTitle").textContent=tr("Simulator and rates","Simulador y tarifas");
+    $("simHeading").textContent=tr("Consumption simulator","Simulador de consumo");
+    $("simHint").textContent=tr("Estimate electricity without saving an invoice.","Estimá el consumo sin guardar una factura.");
+    $("simConsumptionLabel").textContent=tr("Consumption (kWh)","Consumo (kWh)");
+    $("simExchangeLabel").textContent=tr("Exchange rate (₡ per $1)","Tipo de cambio (₡ por $1)");
+    $("simTotalLabel").textContent=tr("Estimated total","Total estimado");
+    $("simClear").textContent=tr("Clear","Limpiar");
+    $("tariffTableTitle").textContent=tr("Rates by block","Tarifas por bloques");
+    $("tariffTableHint").textContent=tr("2025–2026 reference rates used by the reservation estimator.","Tarifas de referencia 2025–2026 utilizadas en la estimación de reservas.");
+    $("tariffBlockLabel").textContent=tr("Consumption (kWh)","Consumo (kWh)");
+    $("tariffRateLabel").textContent="₡/kWh";
+    $("tariffFixedLabel").textContent=tr("Fixed charge","Cargo fijo");
+    $("tariffNote").textContent=tr("The block rate applies to the full estimated consumption; lighting, firefighters, service and applicable VAT are added separately.","La tarifa del bloque se aplica a todo el consumo estimado; se agregan alumbrado, bomberos, servicio e IVA aplicable.");
+    $("applianceTitle").textContent=tr("Appliance estimate","Estimación por electrodomésticos");
+    $("applianceHint").textContent=tr("Illustrative monthly values; actual use varies. Select equipment and adjust the resulting consumption if necessary.","Valores mensuales orientativos; el consumo real varía. Seleccioná equipos y ajustá el consumo resultante si es necesario.");
+    $("applyAppliances").textContent=tr("Use estimated consumption","Usar consumo estimado");
+    renderApplianceChoices();syncStaffQuick();renderSimulator();
+  }
   function localeUI() {
     $("historySearchLabel").textContent = tr("Search client or unit", "Buscar cliente o unidad");
     $("historySearch").placeholder = tr("Name or unit", "Nombre o unidad");
@@ -101,6 +230,7 @@
       : tr("Publish previous invoices", "Publicar facturas anteriores");
     $("electricLogout").textContent = tr("Sign out", "Salir");
     $("previewDraft").textContent = tr("Save draft", "Guardar borrador");
+    localeTools();
     renderOverview();
     updateCloudControls();
     syncRateFields();
@@ -156,6 +286,7 @@
   function previousInvoice() { return editingId==null?null:getHistory().find(item=>String(item.id)===String(editingId)); }
   function usesLegacyRate() { const old=previousInvoice(); return !!old && !isReservationEstimate(old); }
   function syncRateFields() {
+    syncStaffQuick();
     const legacy=usesLegacyRate();
     $("rateColones").readOnly=!legacy;
     $("vatRate").readOnly=!legacy;
@@ -242,6 +373,7 @@
     $("previewDraft").textContent = tr("Save draft", "Guardar borrador");
     $("previewGrid").replaceChildren(
       previewRow(tr("Client", "Cliente"), record.clientName),
+      ...(record.preparedName?[previewRow(tr("Prepared by","Preparado por"),record.preparedName)]:[]),
       previewRow(tr("Unit", "Unidad"), record.unitNumber),
       previewRow(tr("Stay", "Estadía"), formatDate(record.checkIn) + " – " + formatDate(record.checkOut)),
       previewRow(tr("Meter readings", "Lecturas"), record.prevReading.toFixed(2) + " → " + record.currReading.toFixed(2) + " kWh"),
@@ -382,6 +514,7 @@
   function renderOverview() {
     const month=$("overviewMonth")?.value || new Date().toLocaleDateString("sv-SE").slice(0,7);
     const rows=getHistory().filter((r)=>monthOf(r)===month);
+    renderMonthStats(rows);
     const draft=rows.filter((r)=>r.workflow==="draft");
     const pending=rows.filter((r)=>r.workflow!=="draft" && (r.status||"pending")==="pending");
     const sent=rows.filter((r)=>r.workflow!=="draft" && r.status==="sent");
@@ -518,6 +651,7 @@
         previewRow(tr("Total CRC", "Total en colones"), "₡" + Number(r.totalColones || 0).toLocaleString("en-US",{minimumFractionDigits:2})),
         previewRow(tr("Generated", "Generada"), new Date(r.date || Date.now()).toLocaleDateString(getLanguage()==="es"?"es-CR":"en-US"))
       );
+      if(r.preparedName)details.append(previewRow(tr("Prepared by","Preparado por"),r.preparedName));
       const editable=!!window.electricCloud?.canEdit(r) && !isClosed(monthOf(r));
       const payment = document.createElement("div"); payment.className = "payment-controls";
       const statusLabel = document.createElement("label"); statusLabel.textContent = tr("Payment status", "Estado del cobro");
