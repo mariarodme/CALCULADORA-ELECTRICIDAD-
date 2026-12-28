@@ -344,9 +344,10 @@
     const badge=$("headerCloudStatus");
     let state="connecting",label=tr("Connecting…","Conectando…");
     if(cloud?.localPending){state="pending";label=tr("Sync pending","Por sincronizar");}
-    else if(cloud?.connected){state="connected";label=tr("Firebase connected","Firebase conectado");}
+    else if(cloud?.connected){state="connected";label="";}
     else if(cloud?.status){state="offline";label=tr("No connection","Sin conexión");}
-    badge.dataset.state=state;badge.textContent=label;badge.title=cloud?.status||label;
+    badge.hidden=state==="connected"||state==="connecting";
+    badge.dataset.state=state;badge.textContent=badge.hidden?"":label;badge.title=badge.hidden?"":(cloud?.status||label);
     $("historyStorage").textContent = cloud?.connected
       ? tr("This history is public. Anyone can view invoices saved in Firebase.",
           "Este historial es público. Cualquier persona puede consultar las facturas guardadas en Firebase.")
