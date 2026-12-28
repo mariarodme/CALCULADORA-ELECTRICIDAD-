@@ -761,7 +761,7 @@ html.embedded .wrap{width:min(100% - 32px,1180px)}
     <div class="field"><label for="exchangeRate">Exchange Rate (₡ per $1)</label><input type="number" id="exchangeRate" value="510" min="1" step="0.01"></div>
     <div class="field"><label for="vatRate">VAT (%)</label><input type="number" id="vatRate" value="13" min="0" max="100" step="0.01"></div>
   </div>
-  <div class="info-box">The VAT rate and exchange rate are editable. Verify both before billing.</div>
+  <div class="info-box">Reservation estimate (2025–2026 reference rates), including fixed charge, lighting, firefighters, service and applicable VAT. Not an official ICE bill.</div>
 </section>
 
 <section class="card">
@@ -827,6 +827,51 @@ html.embedded .wrap{width:min(100% - 32px,1180px)}
 </footer>
 
 <script>
+// BEGIN RESERVATION ESTIMATE 2026
+// Reservation estimate matching the observed 2025-2026 calculator, NOT the ICE utility bill.
+function reservationEstimate(kwh, exchangeRate=510) {
+  if (!Number.isFinite(kwh) || kwh<=0 || !Number.isFinite(exchangeRate) || exchangeRate<=0) return null;
+  // Readings accept hundredths; compare thresholds without floating-point subtraction artifacts.
+  const consumption=Math.round(kwh*100)/100;
+  if (consumption<=0) return null;
+  // Continuous cutoffs avoid discontinuities for fractional meter readings (e.g. 140.50).
+  const blocks=[[140,5614,114743],[195,6347,216373],[250,7379,320813],[370,8578,394342],[Infinity,9970,792429]];
+  const [limit,rate,fixed]=blocks.find(b=>consumption<=b[0]);
+  const energy=Math.round(consumption*rate);
+  const base=energy+fixed;
+  const lighting=Math.round(base*6/100);
+  const firefighters=Math.round(base*225/10000);
+  const electricityBeforeVat=base+lighting+firefighters;
+  const vatRate=consumption>280?13:0;
+  const electricityVat=Math.round(electricityBeforeVat*vatRate/100);
+  const electricityTotal=electricityBeforeVat+electricityVat;
+  const service=Math.round(electricityTotal*10/100);
+  const serviceVat=Math.round(service*13/100);
+  const subtotal= electricityBeforeVat+service;
+  const vat=electricityVat+serviceVat;
+  const total=subtotal+vat;
+  return {consumption,rateColones:rate/100,vatRate,energy:energy/100,fixed:fixed/100,lighting:lighting/100,
+    firefighters:firefighters/100,electricityVat:electricityVat/100,electricityTotal:electricityTotal/100,
+    service:service/100,serviceVat:serviceVat/100,subtotalColones:subtotal/100,vatAmount:vat/100,
+    totalColones:total/100,totalUSD:total/100/exchangeRate};
+}
+// Version marker on new IDs preserves compatibility with the existing Firebase schema.
+// Previously saved invoices keep their original manual rates and amounts.
+function isReservationEstimate(r){return String(r?.id||"").endsWith("-estimate26")}
+function reservationDetails(r){return isReservationEstimate(r)?reservationEstimate(Number(r.consumption),Number(r.exchangeRate)):null}
+function invoiceSubtotalLabel(r){return isReservationEstimate(r)?invoiceText("Subtotal incl. fees","Subtotal con cargos"):invoiceText("Subtotal","Subtotal")}
+function invoiceVatLabel(r){return isReservationEstimate(r)?invoiceText("Total VAT","IVA total"):invoiceText("VAT","IVA")+" ("+Number(r.vatRate??0)+"%)"}
+function reservationChargeRows(r){
+ const d=reservationDetails(r);
+ if(!d)return [];
+ return [[invoiceText("Energy","Energía"),d.energy],[invoiceText("Fixed charge","Cargo fijo"),d.fixed],
+  [invoiceText("Public lighting (6%)","Alumbrado (6%)"),d.lighting],
+  [invoiceText("Firefighters (2.25%)","Bomberos (2,25%)"),d.firefighters],
+  [invoiceText("Electricity VAT","IVA electricidad"),d.electricityVat],
+  [invoiceText("Service (10%)","Servicio (10%)"),d.service],
+  [invoiceText("Service VAT (13%)","IVA servicio (13%)"),d.serviceVat]];
+}
+// END RESERVATION ESTIMATE 2026
 function showPage(name,btn){
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
@@ -845,20 +890,7 @@ function updateConsumption(){
 }
 function formatDate(dateStr){if(!dateStr)return'—';var p=dateStr.split('-');return p[2]+'/'+p[1]+'/'+p[0]}
 function formatDateLong(dateStr){if(!dateStr)return'—';var p=dateStr.split('-'),d=new Date(Number(p[0]),Number(p[1])-1,Number(p[2]));return d.toLocaleDateString(getLanguage()==='es'?'es-CR':'en-US',{day:'numeric',month:'long',year:'numeric'})}
-function calculate(){
-  var clientName=document.getElementById('clientName').value.trim(),unitNumber=document.getElementById('unitNumber').value.trim(),checkIn=document.getElementById('checkIn').value,checkOut=document.getElementById('checkOut').value;
-  var prevReading=parseFloat(document.getElementById('prevReading').value)||0,currReading=parseFloat(document.getElementById('currReading').value)||0,rateColones=parseFloat(document.getElementById('rateColones').value)||0,exchangeRate=Number(document.getElementById('exchangeRate').value),vatRate=Number(document.getElementById('vatRate').value);
-  if(document.getElementById('prevReading').value===''||document.getElementById('currReading').value===''){alert(invoiceText('Enter both meter readings.','Ingresá las dos lecturas del medidor.'));return}
-  if(!Number.isFinite(prevReading)||!Number.isFinite(currReading)||prevReading<0||currReading<0){alert(invoiceText('Check the meter readings.','Revisá las lecturas del medidor.'));return}
-  if(!Number.isFinite(rateColones)||rateColones<=0){alert(invoiceText('Please enter the rate per kWh.','Ingresá la tarifa por kWh.'));return}
-  if(!document.getElementById('exchangeRate').value||!Number.isFinite(exchangeRate)||exchangeRate<=0){alert(invoiceText('Enter a valid exchange rate.','Ingresá un tipo de cambio válido.'));return}
-  if(currReading<prevReading){alert(invoiceText('Check-Out reading cannot be less than Check-In reading.','La lectura de salida no puede ser menor que la de entrada.'));return}
-  if(checkIn&&checkOut&&checkOut<checkIn){alert(invoiceText('Check-out date cannot be before check-in.','La salida no puede ser anterior a la entrada.'));return}
-  var consumption=currReading-prevReading,subtotalColones=consumption*rateColones,vatAmount=subtotalColones*(vatRate/100),totalColones=subtotalColones+vatAmount,totalUSD=totalColones/exchangeRate;
-  document.getElementById('rClientName').textContent=clientName||'—';document.getElementById('rUnit').textContent=unitNumber||'—';document.getElementById('rPeriod').textContent=formatDate(checkIn)+' – '+formatDate(checkOut);document.getElementById('rConsumption').textContent=consumption.toFixed(2)+' kWh';document.getElementById('rRate').textContent='₡'+rateColones.toLocaleString('en-US',{minimumFractionDigits:2});document.getElementById('rSubtotal').textContent='₡'+subtotalColones.toLocaleString('en-US',{minimumFractionDigits:2});document.getElementById('rVatLabel').textContent=invoiceText('VAT','IVA')+' ('+vatRate+'%)';document.getElementById('rVat').textContent='₡'+vatAmount.toLocaleString('en-US',{minimumFractionDigits:2});document.getElementById('rTotalColones').textContent='₡'+totalColones.toLocaleString('en-US',{minimumFractionDigits:2});document.getElementById('rExchange').textContent='₡'+exchangeRate.toLocaleString('en-US')+' = $1.00';document.getElementById('rTotalUSD').textContent='$'+totalUSD.toFixed(2);
-  saveToHistory({id:Date.now(),clientName:clientName||'—',unitNumber:unitNumber||'—',checkIn,checkOut,prevReading,currReading,rateColones,exchangeRate,vatRate,consumption,subtotalColones,vatAmount,totalColones,totalUSD,date:new Date().toISOString()});
-  var panel=document.getElementById('resultPanel');panel.classList.add('visible');setTimeout(()=>panel.scrollIntoView({behavior:'smooth',block:'start'}),100);
-}
+function calculate(){alert(invoiceText('The calculator is still loading. Refresh the page and try again.','La calculadora todavía está cargando. Actualizá la página e intentá de nuevo.'))}
 function clearForm(){document.querySelectorAll('input:not([readonly])').forEach(function(i){if(i.id==='exchangeRate')i.value='510';else if(i.id==='vatRate')i.value='13';else i.value=''});document.getElementById('consumption').value='';document.getElementById('resultPanel').classList.remove('visible')}
 function saveToHistory(record){var history=getHistory();history.unshift(record);if(history.length>100)history=history.slice(0,100);localStorage.setItem('mc_electricity_history',JSON.stringify(history))}
 function getHistory(){try{return JSON.parse(localStorage.getItem('mc_electricity_history'))||[]}catch(e){return[]}}
@@ -888,8 +920,9 @@ function buildMessage(r){
     (es?'Lectura de salida: ':'Check-Out Reading: ')+Number(r.currReading).toFixed(2)+' kWh',
     (es?'Consumo: ':'Consumption: ')+Number(r.consumption).toFixed(2)+' kWh',
     (es?'Tarifa por kWh: ₡':'Rate per kWh: ₡')+fmt(r.rateColones),
-    (es?'Subtotal: ₡':'Subtotal: ₡')+fmt(r.subtotalColones),
-    (es?'IVA':'VAT')+' ('+r.vatRate+'%): ₡'+fmt(r.vatAmount),
+    ...reservationChargeRows(r).map(([label,amount])=>label+': ₡'+fmt(amount)),
+    invoiceSubtotalLabel(r)+': ₡'+fmt(r.subtotalColones),
+    invoiceVatLabel(r)+': ₡'+fmt(r.vatAmount),
     (es?'Total en colones: ₡':'Total CRC: ₡')+fmt(r.totalColones),
     (es?'Tipo de cambio: ₡':'Exchange rate: ₡')+fmt(r.exchangeRate)+' = $1',
     '',
@@ -900,11 +933,7 @@ function shareWhatsApp(){var r=buildCurrentRecord();if(!r){alert(invoiceText('Pl
 function shareEmail(){var r=buildCurrentRecord();if(!r){alert('Please calculate first.');return}var msg=buildMessage(r),subject=invoiceText('Electricity Invoice – ','Cobro de electricidad – ')+r.clientName+invoiceText(' – Unit #',' – Unidad #')+r.unitNumber;window.location.href='mailto:?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(msg)}
 function shareWhatsAppFromHistory(id){var r=getHistory().find(h=>h.id===id);if(r)window.open('https://wa.me/?text='+encodeURIComponent(buildMessage(r)),'_blank')}
 function shareEmailFromHistory(id){var r=getHistory().find(h=>h.id===id);if(!r)return;var msg=buildMessage(r),subject='Electricity Invoice – '+r.clientName+' – Unit #'+r.unitNumber;window.location.href='mailto:?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(msg)}
-function buildCurrentRecord(){
-  var clientName=document.getElementById('clientName').value.trim(),unitNumber=document.getElementById('unitNumber').value.trim();if(!clientName&&!unitNumber)return null;
-  var checkIn=document.getElementById('checkIn').value,checkOut=document.getElementById('checkOut').value,prevReading=parseFloat(document.getElementById('prevReading').value)||0,currReading=parseFloat(document.getElementById('currReading').value)||0,rateColones=parseFloat(document.getElementById('rateColones').value)||0,exchangeRate=Number(document.getElementById('exchangeRate').value),vatRate=Number(document.getElementById('vatRate').value),consumption=currReading-prevReading,subtotalColones=consumption*rateColones,vatAmount=subtotalColones*(vatRate/100),totalColones=subtotalColones+vatAmount,totalUSD=totalColones/exchangeRate;
-  return{clientName:clientName||'—',unitNumber:unitNumber||'—',checkIn,checkOut,prevReading,currReading,rateColones,exchangeRate,vatRate,consumption,subtotalColones,vatAmount,totalColones,totalUSD}
-}
+function buildCurrentRecord(){return null}
 function printFromHistory(id){var r=getHistory().find(h=>h.id===id);if(r)generatePrint(r,'','')}
 function printInvoice(){var r=buildCurrentRecord();if(!r){alert('Please calculate first.');return}generatePrint(r,document.getElementById('preparedName').value.trim(),document.getElementById('preparedTitle').value.trim())}
 function generatePrint(r,preparedName,preparedTitle){
@@ -928,10 +957,10 @@ function generatePrint(r,preparedName,preparedTitle){
   <div class="grid">
     <div class="panel"><div class="title">${invoiceText("Stay","Estadía")}</div><div class="row"><span>${invoiceText("Client","Cliente")}</span><b>${escapeHTML(r.clientName)}</b></div><div class="row"><span>${invoiceText("Unit","Unidad")}</span><b>#${escapeHTML(r.unitNumber)}</b></div><div class="row"><span>${invoiceText("Check-In","Entrada")}</span><b>${formatDateLong(r.checkIn)}</b></div><div class="row"><span>${invoiceText("Check-Out","Salida")}</span><b>${formatDateLong(r.checkOut)}</b></div><div class="row"><span>${invoiceText("Nights","Noches")}</span><b>${nights||'—'}</b></div></div>
     <div class="panel"><div class="title">${invoiceText("Consumption","Consumo")}</div><div class="row"><span>${invoiceText("Check-In","Entrada")}</span><b>${r.prevReading.toFixed(0)} kWh</b></div><div class="row"><span>${invoiceText("Check-Out","Salida")}</span><b>${r.currReading.toFixed(0)} kWh</b></div><div class="row"><span>${invoiceText("Total","Total")}</span><b>${r.consumption.toFixed(2)} kWh</b></div><div class="row"><span>${invoiceText("Daily Avg","Promedio diario")}</span><b>${dailyAvg} ${invoiceText("kWh/day","kWh/día")}</b></div><div class="row"><span>${invoiceText("Cost/Night","Costo por noche")}</span><b>${costPerNight}</b></div></div>
-    <div class="panel"><div class="title">${invoiceText("Charges","Cargos")}</div><div class="row"><span>${invoiceText("Rate/kWh","Tarifa/kWh")}</span><b>₡${r.rateColones.toFixed(2)}</b></div><div class="row"><span>${invoiceText("Subtotal","Subtotal")}</span><b>${fmtCRC(r.subtotalColones)}</b></div><div class="row"><span>${invoiceText("VAT","IVA")} (${r.vatRate}%)</span><b>${fmtCRC(r.vatAmount)}</b></div><div class="row"><span>${invoiceText("Total CRC","Total en colones")}</span><b>${fmtCRC(r.totalColones)}</b></div><div class="row"><span>${invoiceText("Exchange","Tipo de cambio")}</span><b>₡${r.exchangeRate.toFixed(2)}</b></div></div>
+    <div class="panel"><div class="title">${invoiceText("Charges","Cargos")}</div><div class="row"><span>${invoiceText("Rate/kWh","Tarifa/kWh")}</span><b>₡${r.rateColones.toFixed(2)}</b></div><div class="row"><span>${invoiceSubtotalLabel(r)}</span><b>${fmtCRC(r.subtotalColones)}</b></div><div class="row"><span>${invoiceVatLabel(r)}</span><b>${fmtCRC(r.vatAmount)}</b></div><div class="row"><span>${invoiceText("Total CRC","Total en colones")}</span><b>${fmtCRC(r.totalColones)}</b></div><div class="row"><span>${invoiceText("Exchange","Tipo de cambio")}</span><b>₡${r.exchangeRate.toFixed(2)}</b></div></div>
   </div>
   <div class="totals"><div class="total"><div class="muted">${invoiceText("TOTAL USD","TOTAL EN DÓLARES")}</div><div class="amount">${fmtUSD(r.totalUSD)}</div></div><div class="total"><div class="muted">${invoiceText("TOTAL CRC","TOTAL EN COLONES")}</div><div class="amount">${fmtCRC(r.totalColones)}</div></div></div>
-  <div class="foot">${invoiceText("Generated on","Generado el")} ${todayStr} · Monte Carlo Condominiums${(preparedName||preparedTitle)?'<br><br>'+invoiceText("Prepared by","Preparado por")+' '+escapeHTML(preparedName||'')+(preparedTitle?' · '+escapeHTML(preparedTitle):''):''}</div>
+  <div class="foot">${isReservationEstimate(r)?invoiceText("Reservation estimate · includes fixed charge, lighting, firefighters, 10% service and applicable VAT. Not an official ICE invoice.","Estimación de reserva · incluye cargo fijo, alumbrado, bomberos, servicio del 10% e IVA aplicable. No es factura oficial del ICE.")+"<br>":""}${invoiceText("Generated on","Generado el")} ${todayStr} · Monte Carlo Condominiums${(preparedName||preparedTitle)?'<br><br>'+invoiceText("Prepared by","Preparado por")+' '+escapeHTML(preparedName||'')+(preparedTitle?' · '+escapeHTML(preparedTitle):''):''}</div>
   
 
 
@@ -1047,11 +1076,16 @@ function buildInvoicePDF(r, preparedName, preparedTitle){
   row(invoiceText('Check-Out Reading','Lectura de salida'),Number(r.currReading || 0).toFixed(2) + " kWh");
   row(invoiceText('Consumption','Consumo'),Number(r.consumption || 0).toFixed(2) + " kWh");
   row(invoiceText('Rate per kWh','Tarifa por kWh'),moneyCRC(r.rateColones));
-  row(invoiceText('Subtotal','Subtotal'),moneyCRC(r.subtotalColones));
-  row(invoiceText('VAT','IVA')+' (' + Number(r.vatRate ?? 0).toFixed(0) + '%)',moneyCRC(r.vatAmount));
+  row(invoiceSubtotalLabel(r),moneyCRC(r.subtotalColones));
+  row(invoiceVatLabel(r),moneyCRC(r.vatAmount));
   row(invoiceText('Total CRC','Total en colones'),moneyCRC(r.totalColones));
   row(invoiceText('Exchange Rate','Tipo de cambio'),"CRC " + Number(r.exchangeRate || 0).toFixed(2) + " = USD 1");
 
+  if(isReservationEstimate(r)){
+    doc.setFont("helvetica","normal");doc.setFontSize(8);
+    const note=doc.splitTextToSize(invoiceText("Reservation estimate: includes fixed charge, lighting, firefighters, 10% service and applicable VAT. Not an official ICE invoice.","Estimación de reserva: incluye cargo fijo, alumbrado, bomberos, servicio del 10% e IVA aplicable. No es factura oficial del ICE."),right-left);
+    doc.text(note,left,y);y+=note.length*11;
+  }
   y += 10;
   doc.setFillColor(64,88,68);
   doc.rect(left,y,right-left,68,"F");
@@ -1144,7 +1178,7 @@ const UI_TRANSLATIONS = [
   ['label[for="clientName"]','Nombre del cliente'],['label[for="unitNumber"]','Número de unidad'],['label[for="checkIn"]','Fecha de entrada'],['label[for="checkOut"]','Fecha de salida'],
   ['label[for="prevReading"]','Lectura de entrada (kWh)'],['label[for="currReading"]','Lectura de salida (kWh)'],['label[for="consumption"]','Consumo'],
   ['label[for="rateColones"]','Tarifa por kWh (₡)'],['label[for="exchangeRate"]','Tipo de cambio (₡ por $1)'],['label[for="vatRate"]','IVA (%)'],
-  ['.info-box','El IVA y el tipo de cambio se pueden editar. Verificá ambos antes de cobrar.'],
+  ['.info-box','Estimación de reserva (tarifas de referencia 2025–2026), con cargo fijo, alumbrado, bomberos, servicio e IVA aplicable. No es una factura oficial del ICE.'],
   ['label[for="preparedName"]','Nombre de quien prepara'],['label[for="preparedTitle"]','Puesto'],
   ['.actions .btn-secondary','Limpiar'],['.actions .btn-primary','Calcular cobro'],
   ['.result-title small','RESULTADO DEL COBRO'],['.result-title h2','Resumen de factura'],['.total-box .label','Total a pagar (USD)'],
@@ -1174,7 +1208,7 @@ let preferred='es';try{preferred=localStorage.getItem('mc_electricity_lang')||'e
 setLanguage(preferred);
 </script>
 <script src="electricity-xlsx.js?v=20260928-2"></script>
-<script src="electricity-features.js?v=20261228-public-1"></script>
+<script src="electricity-features.js?v=20261228-estimate-1"></script>
 <script src="electricity-config.js?v=20260928-2"></script>
 <script src="electricity-cloud.js?v=20261228-public-1"></script>
 <script>

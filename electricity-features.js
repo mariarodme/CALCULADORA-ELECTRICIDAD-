@@ -103,6 +103,8 @@
     $("previewDraft").textContent = tr("Save draft", "Guardar borrador");
     renderOverview();
     updateCloudControls();
+    syncRateFields();
+    if(activeRecord)renderResult(activeRecord);
   }
   function updateCloudControls() {
     const cloud = window.electricCloud;
@@ -151,11 +153,30 @@
     if (id) $(id)?.focus();
   }
   function inputNumber(id) { return Number($(id).value); }
+  function previousInvoice() { return editingId==null?null:getHistory().find(item=>String(item.id)===String(editingId)); }
+  function usesLegacyRate() { const old=previousInvoice(); return !!old && !isReservationEstimate(old); }
+  function syncRateFields() {
+    const legacy=usesLegacyRate();
+    $("rateColones").readOnly=!legacy;
+    $("vatRate").readOnly=!legacy;
+    document.querySelector('label[for="rateColones"]').textContent=legacy?tr("Rate per kWh (₡)","Tarifa por kWh (₡)"):tr("Block rate per kWh (₡)","Tarifa del bloque (₡/kWh)");
+    document.querySelector('label[for="vatRate"]').textContent=legacy?tr("VAT (%)","IVA (%)"):tr("Electricity VAT (%)","IVA electricidad (%)");
+    document.querySelector("#rates .info-box").textContent=legacy
+      ?tr("Editing a previous invoice: its original manual calculation is retained.","Editando un cobro anterior: se conserva su cálculo manual original.")
+      :tr("Reservation estimate (2025–2026 reference rates). Includes fixed charge, lighting 6%, firefighters 2.25%, 10% service and applicable VAT. Not an official ICE bill. Exchange rate is editable.",
+          "Estimación de reserva (tarifas de referencia 2025–2026). Incluye cargo fijo, alumbrado 6%, bomberos 2,25%, servicio 10% e IVA aplicable. No es factura oficial del ICE. El tipo de cambio se puede editar.");
+    if(legacy) return;
+    const valid=$("prevReading").value!=="" && $("currReading").value!=="" && inputNumber("prevReading")>=0;
+    const estimate=valid?reservationEstimate(inputNumber("currReading")-inputNumber("prevReading")):null;
+    $("rateColones").value=estimate?estimate.rateColones.toFixed(2):"";
+    $("vatRate").value=estimate?String(estimate.vatRate):"";
+  }
+  for (const id of ["prevReading","currReading"]) $(id).addEventListener("input",syncRateFields);
   function makeDraft() {
     const clientName = $("clientName").value.trim(), unitNumber = $("unitNumber").value.trim();
     const checkIn = $("checkIn").value, checkOut = $("checkOut").value;
     const prevReading = inputNumber("prevReading"), currReading = inputNumber("currReading");
-    const rateColones = inputNumber("rateColones"), exchangeRate = inputNumber("exchangeRate"), vatRate = inputNumber("vatRate");
+    const exchangeRate = inputNumber("exchangeRate"), previous=previousInvoice(), legacy=usesLegacyRate();
     if (!clientName) { error("Enter a client name.", "Ingresá el nombre del cliente.", "clientName"); return null; }
     if (!unitNumber) { error("Enter a unit number.", "Ingresá el número de unidad.", "unitNumber"); return null; }
     if (!checkIn || !checkOut) { error("Enter both stay dates.", "Ingresá las fechas de entrada y salida.", !checkIn ? "checkIn" : "checkOut"); return null; }
@@ -164,26 +185,34 @@
         !Number.isFinite(prevReading) || !Number.isFinite(currReading) || prevReading < 0 || currReading < prevReading) {
       error("Check the meter readings.", "Revisá las lecturas del medidor.", "prevReading"); return null;
     }
-    if ($("rateColones").value === "" || !Number.isFinite(rateColones) || rateColones <= 0) {
-      error("Enter a valid rate per kWh.", "Ingresá una tarifa por kWh válida.", "rateColones"); return null;
-    }
     if ($("exchangeRate").value === "" || !Number.isFinite(exchangeRate) || exchangeRate <= 0) {
       error("Enter a valid exchange rate.", "Ingresá un tipo de cambio válido.", "exchangeRate"); return null;
     }
-    if ($("vatRate").value === "" || !Number.isFinite(vatRate) || vatRate < 0 || vatRate > 100) {
-      error("Enter a VAT percentage between 0 and 100.", "Ingresá un IVA entre 0 y 100.", "vatRate"); return null;
+    let consumption, rateColones, vatRate, subtotalColones, vatAmount,totalColones,totalUSD;
+    if(legacy){
+      rateColones=inputNumber("rateColones");vatRate=inputNumber("vatRate");
+      if ($("rateColones").value === "" || !Number.isFinite(rateColones) || rateColones <= 0) {
+        error("Enter a valid rate per kWh.", "Ingresá una tarifa por kWh válida.", "rateColones"); return null;
+      }
+      if ($("vatRate").value === "" || !Number.isFinite(vatRate) || vatRate < 0 || vatRate > 100) {
+        error("Enter a VAT percentage between 0 and 100.", "Ingresá un IVA entre 0 y 100.", "vatRate"); return null;
+      }
+      consumption=currReading-prevReading;subtotalColones=consumption*rateColones;
+      vatAmount=subtotalColones*vatRate/100;totalColones=subtotalColones+vatAmount;totalUSD=totalColones/exchangeRate;
+    }else{
+      const estimate=reservationEstimate(currReading-prevReading,exchangeRate);
+      if(!estimate){error("Enter a positive consumption to estimate the stay.","Ingresá un consumo mayor a cero para estimar la reserva.","currReading");return null;}
+      ({consumption,rateColones,vatRate,subtotalColones,vatAmount,totalColones,totalUSD}=estimate);
     }
-    const consumption = currReading - prevReading;
-    const subtotalColones = consumption * rateColones;
-    const vatAmount = subtotalColones * vatRate / 100;
-    const totalColones = subtotalColones + vatAmount;
-    const previous = getHistory().find((item) => String(item.id) === String(editingId));
+    if(![consumption,subtotalColones,vatAmount,totalColones,totalUSD].every(Number.isFinite)){
+      error("Check the readings and exchange rate.","Revisá las lecturas y el tipo de cambio.");return null;
+    }
     return {
-      id: previous?.id ?? (globalThis.crypto?.randomUUID?.() || String(Date.now())),
+      id: previous?.id ?? ((globalThis.crypto?.randomUUID?.() || String(Date.now()))+"-estimate26"),
       ownerUid: previous?.ownerUid || window.electricCloud?.uid || "",
       clientName, unitNumber, checkIn, checkOut, prevReading, currReading,
       rateColones, exchangeRate, vatRate, consumption, subtotalColones, vatAmount,
-      totalColones, totalUSD: totalColones / exchangeRate,
+      totalColones, totalUSD,
       preparedName: $("preparedName").value.trim(), preparedTitle: $("preparedTitle").value.trim(),
       status: previous?.status || "pending", paidAt: previous?.paidAt || "",
       workflow: previous?.workflow || "issued",
@@ -218,7 +247,9 @@
       previewRow(tr("Meter readings", "Lecturas"), record.prevReading.toFixed(2) + " → " + record.currReading.toFixed(2) + " kWh"),
       previewRow(tr("Consumption", "Consumo"), record.consumption.toFixed(2) + " kWh"),
       previewRow(tr("Rate per kWh", "Tarifa por kWh"), "₡" + record.rateColones.toFixed(2)),
-      previewRow(tr("VAT", "IVA"), record.vatRate + "%"),
+      ...reservationChargeRows(record).map(([label,amount])=>previewRow(label,"₡"+amount.toFixed(2))),
+      previewRow(invoiceSubtotalLabel(record),"₡"+record.subtotalColones.toFixed(2)),
+      previewRow(invoiceVatLabel(record),"₡"+record.vatAmount.toFixed(2)),
       previewRow(tr("Exchange rate", "Tipo de cambio"), "₡" + record.exchangeRate.toFixed(2)),
       previewRow(tr("Total CRC", "Total en colones"), "₡" + record.totalColones.toFixed(2)),
       previewRow(tr("Total USD", "Total en dólares"), "$" + record.totalUSD.toFixed(2)),
@@ -251,6 +282,7 @@
     activeRecord = item; previewRecord = null; editingId = null;
     $("invoicePreview").close();
     $("workflowNote").hidden = true;
+    syncRateFields();
     if (asDraft) {
       $("resultPanel").classList.remove("visible");
       $("historyMonth").value=monthOf(item);$("historyStatus").value="draft";
@@ -269,6 +301,7 @@
     originalClearForm();
     editingId = null; activeRecord = null; previewRecord = null;
     $("workflowNote").hidden = true;
+    syncRateFields();
   };
 
   function renderResult(r) {
@@ -278,7 +311,8 @@
     $("rConsumption").textContent = r.consumption.toFixed(2) + " kWh";
     $("rRate").textContent = "₡" + r.rateColones.toLocaleString("en-US",{minimumFractionDigits:2});
     $("rSubtotal").textContent = "₡" + r.subtotalColones.toLocaleString("en-US",{minimumFractionDigits:2});
-    $("rVatLabel").textContent = tr("VAT", "IVA") + " (" + r.vatRate + "%)";
+    $("rSubtotal").previousElementSibling.textContent=invoiceSubtotalLabel(r);
+    $("rVatLabel").textContent = invoiceVatLabel(r);
     $("rVat").textContent = "₡" + r.vatAmount.toLocaleString("en-US",{minimumFractionDigits:2});
     $("rTotalColones").textContent = "₡" + r.totalColones.toLocaleString("en-US",{minimumFractionDigits:2});
     $("rExchange").textContent = "₡" + r.exchangeRate.toLocaleString("en-US") + " = $1.00";
@@ -295,7 +329,7 @@
                        "rateColones","exchangeRate","vatRate","preparedName","preparedTitle"]) {
       if ($(key)) $(key).value = r[key] ?? "";
     }
-    updateConsumption();
+    updateConsumption();syncRateFields();
     $("resultPanel").classList.remove("visible");
     $("workflowNote").hidden = false;
     $("workflowNote").textContent = tr("Editing a saved invoice. Calculate to review and save the changes, or Clear to cancel.",
@@ -310,6 +344,7 @@
       if ($(key)) $(key).value=r[key]??"";
     }
     for (const key of ["checkIn","checkOut","prevReading","currReading","consumption"]) if ($(key)) $(key).value="";
+    syncRateFields();
     $("resultPanel").classList.remove("visible");
     $("workflowNote").hidden=false;
     $("workflowNote").textContent=tr("A new invoice was prepared from the previous one. Enter new dates and meter readings.",
