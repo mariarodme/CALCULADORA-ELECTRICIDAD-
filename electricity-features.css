@@ -147,3 +147,86 @@
   #simPrintReport .sim-print-totals strong{font:normal 22pt/1.2 Georgia,serif;overflow-wrap:anywhere}
   #simPrintReport .sim-print-foot{font-size:9pt;margin:5mm 0 0;line-height:1.4}
 }
+
+/* Monte Carlo professional workspace: one navigation, data-driven statuses and tools. */
+header .nav{grid-template-columns:auto minmax(0,1fr) auto;column-gap:24px}
+header .nav .tabs{justify-content:center;gap:20px;flex-wrap:wrap}
+header .nav .tab-btn{border-bottom:2px solid transparent;white-space:nowrap;padding:10px 2px}
+header .nav .tab-btn.active{color:#324f39;border-bottom-color:#405844}
+.nav-utilities{display:flex;align-items:center;justify-content:flex-end;gap:9px;flex-wrap:wrap}
+.cloud-indicator{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;border:1px solid #d4d9cc;border-radius:18px;padding:7px 10px;color:#58645c;background:#f6f7f3;font-size:11px;font-weight:700}
+.cloud-indicator::before{content:"";width:8px;height:8px;border-radius:50%;background:#a8aeaa;flex-shrink:0}
+.cloud-indicator[data-state="connected"]{background:#eaf3e8;color:#2b6535;border-color:#bcd7b7}
+.cloud-indicator[data-state="connected"]::before{background:#388149}
+.cloud-indicator[data-state="pending"]{background:#fff4dc;color:#825612;border-color:#e9c891}
+.cloud-indicator[data-state="pending"]::before{background:#b57824}
+.cloud-indicator[data-state="offline"]{background:#f9e9e6;color:#9a3f38;border-color:#e9bbb3}
+.cloud-indicator[data-state="offline"]::before{background:#ba514b}
+.theme-toggle{min-height:40px;border:1px solid #c9c9bd;border-radius:7px;background:#fff;color:#28382f;padding:8px 11px;font-size:12px;font-weight:600;white-space:nowrap}
+.theme-toggle:focus-visible,.tab-btn:focus-visible{outline:2px solid #806339;outline-offset:3px}
+.invoice-reference{font-size:11px;line-height:1.5;color:#647067;margin:7px 0 0;overflow-wrap:anywhere}
+.history-item-header>div{min-width:0}
+.field-feedback:not([hidden]){display:block;color:#9a3f38;background:#fff3ee;border:1px solid #edc0b6;border-radius:7px;padding:10px 12px;margin:14px 0 0;font-size:13px}
+.field input[aria-invalid="true"]{border-color:#bf5147!important;outline-color:#bf5147}
+.electric-stat-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.electric-stat.outstanding-stat{background:#fff6e8;border-color:#e6cba3}
+.electric-stat.outstanding-stat strong{color:#865b28}
+.electric-overview-card[data-stage="draft"]{border-top:3px solid #8f9690}
+.electric-overview-card[data-stage="pending"]{border-top:3px solid #be8b43}
+.electric-overview-card[data-stage="sent"]{border-top:3px solid #5985aa}
+.electric-overview-card[data-stage="paid"]{border-top:3px solid #59825c}
+.invoice-badges .payment-badge[data-stage="draft"]{background:#f0f1ef;color:#555d58;border-color:#cbd1c9}
+.invoice-badges .payment-badge[data-stage="pending"]{background:#fff3dc;color:#855715;border-color:#e6c38b}
+.invoice-badges .payment-badge[data-stage="sent"]{background:#e9f2fa;color:#345d82;border-color:#b5cfe7}
+.invoice-badges .payment-badge[data-stage="paid"]{background:#e9f3e6;color:#32643a;border-color:#b9d5b5}
+.chart-legend{display:flex;flex-wrap:wrap;gap:16px;font-size:11px;color:#5f6c62;margin:4px 0}
+.chart-key{display:flex;align-items:center;gap:7px}
+.chart-key::before{content:"";height:8px;width:16px;border-radius:3px;background:#637c63}
+.chart-key.previous::before,.unit-chart-bar.previous{background:#b5a486}
+.compare-bar{display:grid;grid-template-columns:minmax(0,1fr) 100px;gap:10px;align-items:center;margin-top:4px}
+.compare-bar>.unit-chart-track,.trend-row>.unit-chart-track{margin:0}
+.compare-bar>span,.trend-row>span{font-size:11px;color:#5d6962;text-align:right;white-space:nowrap}
+.monthly-trend{display:grid;gap:12px;margin-top:20px}
+.trend-row{display:grid;grid-template-columns:110px minmax(0,1fr) 105px;gap:14px;align-items:center;padding:6px 0}
+.trend-row strong{font-size:12px;font-weight:600;color:#526457}
+.trend-row.selected strong{color:#324f39;font-weight:700}
+.trend-row.selected .unit-chart-bar{background:#405844}
+@media(max-width:1180px){header .nav{grid-template-columns:auto 1fr;row-gap:4px;padding:10px 0}header .nav .tabs{justify-content:flex-end}.nav-utilities{grid-column:1/-1;justify-content:flex-end}}
+@media(max-width:690px){header .nav{grid-template-columns:minmax(0,1fr);justify-items:center;row-gap:5px;padding:10px 0}header .nav .brand{font-size:27px!important}header .nav .tabs{justify-content:center;gap:13px;width:100%}header .nav .tab-btn{font-size:12px;padding:8px 1px}.nav-utilities{grid-column:auto;justify-content:center;gap:6px}.nav-utilities .cloud-indicator{font-size:10px;padding:6px 8px}.theme-toggle{min-height:36px;font-size:11px;padding:6px 9px}.nav-utilities select{min-height:36px;font-size:11px}.electric-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.trend-row{grid-template-columns:72px minmax(0,1fr) 88px;gap:8px}.trend-row strong,.trend-row span{font-size:10px}.result-actions{grid-template-columns:1fr}}
+@media screen{
+html[data-theme="dark"]{color-scheme:dark;--ink:#e8eee7;--soft:#19231f;--line:#435247;--muted:#b3c1b4;--gold:#d2b078}
+html[data-theme="dark"] body{background:#19231f;color:#e8eee7}
+html[data-theme="dark"] header,html[data-theme="dark"] footer{background:#222e27;border-color:#435247;color:#e8eee7}
+html[data-theme="dark"] header .brand,html[data-theme="dark"] header .tab-btn{color:#dfe9dd}
+html[data-theme="dark"] header .tab-btn.active{color:#c3ddb9;border-bottom-color:#9abd8c}
+html[data-theme="dark"] :is(.card,.card:nth-child(n),.electric-overview-card,.electric-overview-panel,.invoice-settings,.history-item,.history-empty,.result-panel,.report-tools,.cloud-tools,.overview-task,.invoice-preview,.preview-actions){background:#25342b!important;color:#e8eee7;border-color:#435247!important}
+html[data-theme="dark"] :is(.section-intro h2,.card-head h3,.electric-panel-head h3,.invoice-settings summary,.unit-chart-title,.result-title h2,.history-item-name,.history-total-usd,.result-value,.preview-head h2,.overview-task strong){color:#e8eee7}
+html[data-theme="dark"] :is(.field label,.staff-quick>span,.info-box,.electric-panel-head p,.electric-overview-panel>p,.overview-empty,.history-storage,.history-item-date,.history-count,.history-tools label,.payment-controls label,.invoice-settings-grid label,.result-label,.preview-grid span,.invoice-details span,.chart-legend,.chart-key,.compare-bar>span,.trend-row strong,.trend-row>span,.unit-chart-label,.invoice-reference,#overviewSubtitle,#invoiceSettingsHint,.sim-note,.appliance-tools>p,.report-tools p,.cloud-tools p,.electric-overview-top label,.electric-overview-card span,.overview-task span){color:#c0cbbf!important}
+html[data-theme="dark"] :is(.field input,.history-tools input,.history-tools select,.payment-controls input,.payment-controls select,.electric-overview-top input,.invoice-settings-grid input,.invoice-settings-grid textarea,.language-control select,.theme-toggle,.staff-quick-buttons button,.preview-close,.btn-secondary){background:#1b2921;color:#e2ebe0;border-color:#55675a!important}
+html[data-theme="dark"] .field input[readonly]{background:#303e33!important;color:#d4dfd2}
+html[data-theme="dark"] :is(.total-box,.electric-stat){background:#303f34;color:#e4eee2;border-color:#506253}
+html[data-theme="dark"] .total-box :is(.amount,.label),html[data-theme="dark"] .electric-stat strong{color:#e4eee2}
+html[data-theme="dark"] .electric-stat :is(span,small){color:#becdbd}
+html[data-theme="dark"] .electric-stat.outstanding-stat{background:#463a27;border-color:#716042}
+html[data-theme="dark"] .electric-stat.outstanding-stat strong{color:#f0cf96}
+html[data-theme="dark"] .unit-chart-track{background:#3b4a3e}
+html[data-theme="dark"] .unit-chart-bar{background:#9bbd8e}
+html[data-theme="dark"] .unit-chart-bar.previous{background:#bbab8d}
+html[data-theme="dark"] .trend-row.selected .unit-chart-bar{background:#a9ca9b}
+html[data-theme="dark"] .trend-row.selected strong{color:#def2d6!important}
+html[data-theme="dark"] .hero-overlay{background:linear-gradient(90deg,#15241eea 0%,#15241e9d 45%,#15241e00 80%)}
+html[data-theme="dark"] .hero-copy :is(h1,small,.sub){color:#fff}
+html[data-theme="dark"] :is(.preview-head,.preview-grid>div,.invoice-details,.invoice-details>div,.sim-details>div,.tariff-table th,.tariff-table td,.appliance-tools){border-color:#506253}
+html[data-theme="dark"] .tariff-table th{background:#36443a;color:#e8eee7}
+html[data-theme="dark"] .tariff-table .tariff-selected{background:#405d46;color:#e6f2e2}
+html[data-theme="dark"] .appliance-choices label{color:#dce7da;border-color:#506253}
+html[data-theme="dark"] .appliance-tools summary,html[data-theme="dark"] #closeStatus{color:#bfd9b8!important}
+html[data-theme="dark"] .workflow-note{background:#324936;color:#e5f2e0;border-color:#6d8a67}
+html[data-theme="dark"] .field-feedback:not([hidden]){background:#4b302d;color:#ffd6ca;border-color:#9b6358}
+html[data-theme="dark"] .duplicate-warning{background:#493b27;color:#ffe1ad;border-color:#9f8250}
+html[data-theme="dark"] .staff-quick-buttons button[aria-pressed="true"]{background:#527459;color:#fff}
+html[data-theme="dark"] .electric-overview-card:hover,html[data-theme="dark"] .overview-task:hover{background:#314438!important}
+html[data-theme="dark"] .btn-primary{background:#527459;border-color:#527459;color:white}
+html[data-theme="dark"] .btn-danger{color:#f2c0b9;background:#49322e;border-color:#84544c}
+html[data-theme="dark"] .footer-copy,html[data-theme="dark"] .footer-col p,html[data-theme="dark"] .footer-col h4,html[data-theme="dark"] .footer-brand{color:#c0cbbf}
+}

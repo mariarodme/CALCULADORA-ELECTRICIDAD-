@@ -649,7 +649,7 @@ main{padding:36px 0 70px}
 @media(max-width:560px){.wrap{width:calc(100% - 30px)}.nav{grid-template-columns:1fr;align-items:center;gap:8px;padding:12px 0}.brand{font-size:25px!important;min-width:0!important;text-align:center}.tabs{flex-direction:row;justify-content:center;gap:9px}.tabs .tab-btn{font-size:11px;padding:8px 3px}.language-control select{max-width:100px;font-size:11px;padding:7px 6px}.hero{height:230px}.hero-copy{left:18px;right:18px}.hero-copy h1{font-size:38px!important}.hero-copy small{font-size:11px}.hero-copy .sub{font-size:11px}main{padding:25px 0 55px}.section-intro h2{font-size:30px}.fields,.fields.three{grid-template-columns:1fr;gap:15px}.actions{flex-direction:column-reverse}.actions button{width:100%}.result-rows{grid-template-columns:repeat(2,minmax(0,1fr))}.result-row:nth-child(n){border-right:1px solid var(--line)}.result-row:nth-child(2n){border-right:0}.result-actions{display:grid;grid-template-columns:1fr 1fr}.result-actions button{width:100%;padding:10px}.history-item-details{grid-template-columns:repeat(2,1fr)}.history-actions{display:grid;grid-template-columns:1fr 1fr}.history-actions button{width:100%}.footer-inner{grid-template-columns:1fr 1fr}.footer-brand,.footer-copy{grid-column:1/-1}}
 @media(max-width:380px){.nav{grid-template-columns:1fr}.brand{text-align:center}.tabs{justify-content:center}.result-rows{grid-template-columns:1fr}.result-row:nth-child(n){border-right:0}}
 </style>
-<link rel="stylesheet" href="electricity-features.css?v=20261228-one-print-1">
+<link rel="stylesheet" href="electricity-features.css?v=20261228-professional-1">
 <style>
 html.embedded header{position:static;box-shadow:none;border-bottom:1px solid #e1e0d8}
 html.embedded header .brand,html.embedded header .nav-links,html.embedded .hero,html.embedded footer,html.embedded .install-banner{display:none!important}
@@ -658,7 +658,7 @@ html.embedded header .tab-btn{border:1px solid #cbd2c7;border-radius:22px;paddin
 html.embedded header .tab-btn.active{border-color:#405843;background:#405843;color:#fff}
 html.embedded #page-overview .section-intro{display:none}
 
-html.embedded header .nav{min-height:0;display:flex;justify-content:flex-start;gap:0;padding:12px 0}
+html.embedded header .nav{min-height:0;display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;padding:12px 0}
 html.embedded header .tabs{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:14px}
 html.embedded main{padding:28px 0 55px}
 html.embedded .wrap{width:min(100% - 32px,1180px)}
@@ -671,18 +671,16 @@ html.embedded .wrap{width:min(100% - 32px,1180px)}
 <header>
 <div class="wrap nav">
   <div class="brand">Monte Carlo</div>
-  <div class="nav-links">
-    <button type="button" onclick="goHome()">Home</button>
-    <button type="button" onclick="goBilling()">Billing</button>
-    <button type="button" onclick="goRates()">Rates</button>
-    <button type="button" onclick="goHistory()">History</button>
-  </div>
-  <div class="tabs">
+  <nav class="tabs" aria-label="Electricity / Electricidad" id="electricNav">
+    <button type="button" class="tab-btn active" id="overviewTab" aria-current="page" onclick="showPage('overview',this)">Overview</button>
+    <button type="button" class="tab-btn" id="calculatorTab" onclick="showPage('calculator',this)">Calculator</button>
+    <button type="button" class="tab-btn" id="toolsTab" onclick="showPage('tools',this)">Simulator</button>
+    <button type="button" class="tab-btn" id="historyTab" onclick="showPage('history',this)">History</button>
+  </nav>
+  <div class="nav-utilities">
+    <span id="headerCloudStatus" class="cloud-indicator" data-state="connecting" role="status" aria-live="polite">Conectando…</span>
     <label class="language-control"><span class="sr-only">Language / Idioma</span><select id="languageSelect" aria-label="Language / Idioma"><option value="es">Español</option><option value="en">English</option></select></label>
-    <button class="tab-btn active" id="overviewTab" onclick="showPage('overview',this)">Resumen</button>
-    <button class="tab-btn" onclick="showPage('calculator',this)">Calculator</button>
-    <button class="tab-btn" onclick="showPage('history',this)">History</button>
-    <button class="tab-btn" id="toolsTab" onclick="showPage('tools',this)">Simulator</button>
+    <button type="button" id="themeToggle" class="theme-toggle" aria-pressed="false">Modo oscuro</button>
   </div>
 </div>
 </header>
@@ -709,6 +707,10 @@ html.embedded .wrap{width:min(100% - 32px,1180px)}
     <div class="electric-stat-grid" id="monthStats"></div>
     <h4 class="unit-chart-title" id="unitChartTitle">Consumo por condominio</h4>
     <div id="unitChart" class="unit-chart"></div>
+  </section>
+  <section class="electric-overview-panel" aria-labelledby="trendTitle">
+    <div class="electric-panel-head"><div><h3 id="trendTitle">Consumo de los últimos seis meses</h3><p id="trendHint"></p></div></div>
+    <div id="monthlyTrend" class="monthly-trend"></div>
   </section>
   <section class="electric-overview-panel">
     <div class="electric-panel-head"><div><h3 id="overviewTasksTitle">Por atender</h3><p id="overviewTasksHint"></p></div><button type="button" class="btn-secondary" id="overviewHistory">Ver historial</button></div>
@@ -759,6 +761,7 @@ html.embedded .wrap{width:min(100% - 32px,1180px)}
     <div class="field"><label for="currReading">Check-Out Reading (kWh)</label><input type="number" id="currReading" min="0" step="0.01" inputmode="decimal"></div>
     <div class="field"><label for="consumption">Consumption</label><input type="number" id="consumption" readonly></div>
   </div>
+  <p id="meterAlert" class="field-feedback" role="status" aria-live="polite" hidden></p>
 </section>
 
 <section class="card" id="rates">
@@ -796,7 +799,7 @@ html.embedded .wrap{width:min(100% - 32px,1180px)}
 
 <div class="result-panel" id="resultPanel" aria-live="polite">
   <div class="result-head">
-    <div class="result-title"><small>Billing Result</small><h2>Invoice Summary</h2></div>
+    <div class="result-title"><small>Billing Result</small><h2>Invoice Summary</h2><p class="invoice-reference" id="rInvoiceReference"></p></div>
     <div class="total-box"><span class="label">Total Due (USD)</span><span class="amount" id="rTotalUSD">$0.00</span></div>
   </div>
   <div class="result-rows">
@@ -933,26 +936,49 @@ function summarizeElectricityMonth(rows){
     if(!groups.has(unit))groups.set(unit,{unit,count:0,consumption:0,totalUSD:0});
     const row=groups.get(unit);row.count++;row.consumption+=number(r.consumption);row.totalUSD+=number(r.totalUSD);
   }
+  const unpaid=invoices.filter(r=>r.status!=="paid");
   return {count:invoices.length,totalUSD:sum(invoices,"totalUSD"),totalCRC:sum(invoices,"totalColones"),
-    paidUSD:sum(invoices.filter(r=>r.status==="paid"),"totalUSD"),avgConsumption:average("consumption"),avgUSD:average("totalUSD"),
+    paidUSD:sum(invoices.filter(r=>r.status==="paid"),"totalUSD"),pendingUSD:sum(unpaid,"totalUSD"),pendingCRC:sum(unpaid,"totalColones"),totalConsumption:sum(invoices,"consumption"),avgConsumption:average("consumption"),avgUSD:average("totalUSD"),
     units:[...groups.values()].sort((a,b)=>b.consumption-a.consumption||a.unit.localeCompare(b.unit,undefined,{numeric:true}))};
+}
+
+function invoiceUnitKey(unit){return String(unit??"").trim().toLowerCase().replace(/^0+(?=\d+$)/,"")}
+function findDuplicateInvoice(record,rows){
+  const unit=invoiceUnitKey(record.unitNumber);
+  if(!unit||!record.checkIn||!record.checkOut)return null;
+  return rows.find(item=>String(item.id)!==String(record.id)&&invoiceUnitKey(item.unitNumber)===unit&&item.checkIn===record.checkIn&&item.checkOut===record.checkOut)||null;
+}
+function invoiceReference(record){
+  const raw=String(record?.id??"").trim();
+  if(!raw)return "—";
+  const marker="-estimate26";
+  return raw.endsWith(marker)?"MC-E-"+raw.slice(0,-marker.length):"MC-L-"+raw;
+}
+function electricityMonthSeries(rows,endMonth,count=6){
+  if(!/^\d{4}-\d{2}$/.test(endMonth))return [];
+  const [year,month]=endMonth.split("-").map(Number);
+  if(month<1||month>12)return [];
+  return Array.from({length:count},(_,i)=>{
+    const d=new Date(Date.UTC(year,month-1-(count-1-i),1));
+    const key=d.toISOString().slice(0,7);
+    const s=summarizeElectricityMonth(rows.filter(r=>String(r.checkOut||r.checkIn||"").slice(0,7)===key));
+    return {month:key,consumption:s.totalConsumption,count:s.count,totalUSD:s.totalUSD};
+  });
 }
 // END MONTH STATISTICS
 function showPage(name,btn){
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
-  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b=>{b.classList.remove('active');b.removeAttribute('aria-current')});
   document.getElementById('page-'+name).classList.add('active');
-  if(btn) btn.classList.add('active');
+  if(btn){btn.classList.add('active');btn.setAttribute('aria-current','page')}
   if(name==='history') renderHistory();
 }
 document.getElementById('prevReading').addEventListener('input',updateConsumption);
 document.getElementById('currReading').addEventListener('input',updateConsumption);
 function updateConsumption(){
-  var prev=parseFloat(document.getElementById('prevReading').value)||0;
-  var curr=parseFloat(document.getElementById('currReading').value)||0;
-  var cons=curr-prev;
-  if(document.getElementById('prevReading').value===''&&document.getElementById('currReading').value==='') document.getElementById('consumption').value='';
-  else document.getElementById('consumption').value=cons.toFixed(2);
+  var prev=document.getElementById('prevReading').value,curr=document.getElementById('currReading').value;
+  var cons=Number(curr)-Number(prev);
+  document.getElementById('consumption').value=prev!==''&&curr!==''&&Number.isFinite(cons)&&Number(prev)>=0&&Number(curr)>=Number(prev)?cons.toFixed(2):'';
 }
 function formatDate(dateStr){if(!dateStr)return'—';var p=dateStr.split('-');return p[2]+'/'+p[1]+'/'+p[0]}
 function formatDateLong(dateStr){if(!dateStr)return'—';var p=dateStr.split('-'),d=new Date(Number(p[0]),Number(p[1])-1,Number(p[2]));return d.toLocaleDateString(getLanguage()==='es'?'es-CR':'en-US',{day:'numeric',month:'long',year:'numeric'})}
@@ -1018,7 +1044,7 @@ function generatePrint(r,preparedName,preparedTitle){
 
 
 </head><body>
-  <div class="head"><div class="muted">MONTE CARLO CONDOMINIUMS</div><h1>${invoiceText("Electricity Report","Reporte de electricidad")}</h1><div class="muted">${todayStr}</div></div>
+  <div class="head"><div class="muted">MONTE CARLO CONDOMINIUMS</div><h1>${invoiceText("Electricity Report","Reporte de electricidad")}</h1><div class="muted">${todayStr}</div><div class="muted" style="overflow-wrap:anywhere;margin-top:6px">${invoiceText("Reference","Referencia")}: ${escapeHTML(invoiceReference(r))}</div></div>
   ${isHigh?'<div class="alert"><b>'+invoiceText("High consumption:","Consumo alto:")+'</b> '+invoiceText("This stay exceeded 300 kWh.","Esta estadía superó los 300 kWh.")+'</div>':''}
   <div class="grid">
     <div class="panel"><div class="title">${invoiceText("Stay","Estadía")}</div><div class="row"><span>${invoiceText("Client","Cliente")}</span><b>${escapeHTML(r.clientName)}</b></div><div class="row"><span>${invoiceText("Unit","Unidad")}</span><b>#${escapeHTML(r.unitNumber)}</b></div><div class="row"><span>${invoiceText("Check-In","Entrada")}</span><b>${formatDateLong(r.checkIn)}</b></div><div class="row"><span>${invoiceText("Check-Out","Salida")}</span><b>${formatDateLong(r.checkOut)}</b></div><div class="row"><span>${invoiceText("Nights","Noches")}</span><b>${nights||'—'}</b></div></div>
@@ -1235,8 +1261,7 @@ function downloadHistoryPDF(id){
 
 <script>
 const UI_TRANSLATIONS = [
-  ['.nav-links button:nth-child(1)','Inicio'],['.nav-links button:nth-child(2)','Cobro'],['.nav-links button:nth-child(3)','Tarifas'],['.nav-links button:nth-child(4)','Historial'],
-  ['#overviewTab','Resumen'],['.tab-btn:nth-of-type(2)','Calculadora'],['.tab-btn:nth-of-type(3)','Historial'],
+  ['#overviewTab','Resumen'],['#calculatorTab','Calculadora'],['#historyTab','Historial'],['#toolsTab','Simulador'],
   ['.hero-copy small','Condominios Monte Carlo'],['.hero-copy h1','Cobro de<br>electricidad',true],['.hero-copy .sub','Calculadora de electricidad'],
   ['.install-banner p','Agregá esta página a la pantalla de inicio para acceder fácilmente.'],['#installBtn','Instalar'],
   ['#page-calculator .section-intro small','CALCULADORA DE ELECTRICIDAD'],['#page-calculator .section-intro h2','Datos para el cobro'],
@@ -1274,7 +1299,7 @@ let preferred='es';try{preferred=localStorage.getItem('mc_electricity_lang')||'e
 setLanguage(preferred);
 </script>
 <script src="electricity-xlsx.js?v=20260928-2"></script>
-<script src="electricity-features.js?v=20261228-one-print-1"></script>
+<script src="electricity-features.js?v=20261228-professional-1"></script>
 <script src="electricity-config.js?v=20260928-2"></script>
 <script src="electricity-cloud.js?v=20261228-public-1"></script>
 <script>

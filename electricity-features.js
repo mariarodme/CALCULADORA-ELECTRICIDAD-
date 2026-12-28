@@ -3,6 +3,25 @@
   const LEGACY_KEY = "mc_electricity_history";
   const $ = (id) => document.getElementById(id);
   const tr = (en, es) => getLanguage() === "es" ? es : en;
+  const themeKey="mc_electricity_theme";
+  let darkMode=false;
+  try{darkMode=localStorage.getItem(themeKey)==="dark"}catch{}
+  function renderTheme(){
+    document.documentElement.dataset.theme=darkMode?"dark":"light";
+    $("themeToggle").setAttribute("aria-pressed",String(darkMode));
+    $("themeToggle").textContent=darkMode?tr("Light mode","Modo claro"):tr("Dark mode","Modo oscuro");
+  }
+  $("themeToggle").onclick=()=>{
+    darkMode=!darkMode;
+    try{localStorage.setItem(themeKey,darkMode?"dark":"light")}catch{}
+    renderTheme();
+  };
+  function paymentStage(record){
+    return record.workflow==="draft"?"draft":record.status==="paid"?"paid":record.status==="sent"?"sent":"pending";
+  }
+  function paymentLabel(status){
+    return ({draft:tr("Draft","Borrador"),pending:tr("Pending","Pendiente"),sent:tr("Sent","Enviada"),paid:tr("Paid","Pagada")})[status]||tr("Pending","Pendiente");
+  }
   let editingId = null;
   let activeRecord = null;
   let previewRecord = null;
@@ -86,38 +105,67 @@
   document.querySelectorAll(".staff-quick button[data-staff]").forEach(button=>{
     button.onclick=()=>{$("preparedName").value=button.dataset.staff;syncStaffQuick();};
   });
-  function renderMonthStats(rows){
-    const s=summarizeElectricityMonth(rows);
+  function renderMonthStats(rows,previousRows){
+    const s=summarizeElectricityMonth(rows),previous=summarizeElectricityMonth(previousRows);
+    $("unitChartTitle").textContent=tr("Consumption by condo · comparison","Consumo por condominio · comparación");
     $("monthStatsTitle").textContent=tr("Monthly statistics","Estadísticas del mes");
     $("monthStatsHint").textContent=tr("Invoices for the selected check-out month, excluding drafts.","Facturas del mes de salida seleccionado, sin incluir borradores.");
-    $("unitChartTitle").textContent=tr("Consumption by condo","Consumo por condominio");
+    
     const entries=[
       [tr("Issued invoices","Facturas emitidas"),String(s.count),""],
       [tr("Total issued","Total emitido"),formatUSD(s.totalUSD),formatCRC(s.totalCRC)],
       [tr("Paid from these invoices","Pagado de estas facturas"),formatUSD(s.paidUSD),""],
+      [tr("Outstanding balance","Saldo pendiente"),formatUSD(s.pendingUSD),formatCRC(s.pendingCRC)],
       [tr("Average consumption","Consumo promedio"),s.avgConsumption===null?"—":formatAmount(s.avgConsumption,1)+" kWh",""],
       [tr("Average invoice","Costo promedio"),s.avgUSD===null?"—":formatUSD(s.avgUSD),""]
     ];
     $("monthStats").replaceChildren();
     for(const [label,value,detail] of entries){
       const card=document.createElement("div");card.className="electric-stat";
+      if(label===tr("Outstanding balance","Saldo pendiente"))card.classList.add("outstanding-stat");
       const l=document.createElement("span");l.textContent=label;
       const v=document.createElement("strong");v.textContent=value;card.append(l,v);
       if(detail){const d=document.createElement("small");d.textContent=detail;card.append(d);}
       $("monthStats").append(card);
     }
     const chart=$("unitChart");chart.replaceChildren();
-    if(!s.units.length){const p=document.createElement("p");p.className="overview-empty";p.textContent=tr("No issued invoices for this month.","No hay facturas emitidas en este mes.");chart.append(p);return;}
-    const max=Math.max(1,...s.units.map(u=>u.consumption));
-    for(const unit of s.units){
+    const lookup=new Map(previous.units.map(u=>[u.unit,u]));
+    const units=[...s.units,...previous.units.filter(p=>!s.units.some(c=>c.unit===p.unit)).map(p=>({unit:p.unit,consumption:0,totalUSD:0}))];
+    if(!units.length){const p=document.createElement("p");p.className="overview-empty";p.textContent=tr("No issued invoices in these two months.","No hay facturas emitidas en estos dos meses.");chart.append(p);return;}
+    const max=Math.max(1,...units.map(u=>u.consumption),...previous.units.map(u=>u.consumption));
+    const legend=document.createElement("div");legend.className="chart-legend";
+    const currentKey=document.createElement("span");currentKey.className="chart-key";currentKey.textContent=tr("Selected month","Mes seleccionado");
+    const previousKey=document.createElement("span");previousKey.className="chart-key previous";previousKey.textContent=tr("Previous month","Mes anterior");
+    legend.append(currentKey,previousKey);chart.append(legend);
+    for(const unit of units){
+      const old=lookup.get(unit.unit)?.consumption||0;
       const row=document.createElement("div");row.className="unit-chart-row";
       const label=document.createElement("div");label.className="unit-chart-label";
       const name=document.createElement("strong");name.textContent=tr("Condo ","Condo ")+unit.unit;
       const value=document.createElement("span");value.textContent=formatAmount(unit.consumption,1)+" kWh · "+formatUSD(unit.totalUSD);
-      label.append(name,value);
+      label.append(name,value);row.append(label);
+      for(const [amount,isPrevious] of [[unit.consumption,false],[old,true]]){
+        const line=document.createElement("div");line.className="compare-bar";
+        const track=document.createElement("div");track.className="unit-chart-track";track.setAttribute("aria-hidden","true");
+        const bar=document.createElement("div");bar.className="unit-chart-bar"+(isPrevious?" previous":"");bar.style.width=(amount/max*100)+"%";track.append(bar);
+        const val=document.createElement("span");val.textContent=formatAmount(amount,1)+" kWh";val.setAttribute("aria-label",(isPrevious?tr("Previous month","Mes anterior"):tr("Selected month","Mes seleccionado"))+": "+val.textContent);
+        line.append(track,val);row.append(line);
+      }
+      chart.append(row);
+    }
+  }
+  function renderTrend(rows,month){
+    $("trendTitle").textContent=tr("Consumption · last six months","Consumo · últimos seis meses");
+    $("trendHint").textContent=tr("Issued invoices grouped by check-out month; ending in the selected month.","Cobros emitidos por mes de salida, hasta el mes seleccionado.");
+    const series=electricityMonthSeries(rows,month),box=$("monthlyTrend");box.replaceChildren();
+    const max=Math.max(1,...series.map(m=>m.consumption));
+    for(const item of series){
+      const row=document.createElement("div");row.className="trend-row"+(item.month===month?" selected":"");
+      const label=document.createElement("strong");label.textContent=new Date(item.month+"-02T12:00:00").toLocaleDateString(tr("en-US","es-CR"),{month:"short",year:"numeric"});
       const track=document.createElement("div");track.className="unit-chart-track";track.setAttribute("aria-hidden","true");
-      const bar=document.createElement("div");bar.className="unit-chart-bar";bar.style.width=(unit.consumption/max*100)+"%";track.append(bar);
-      row.append(label,track);chart.append(row);
+      const bar=document.createElement("div");bar.className="unit-chart-bar";bar.style.width=(item.consumption/max*100)+"%";track.append(bar);
+      const amount=document.createElement("span");amount.textContent=formatAmount(item.consumption,1)+" kWh";
+      row.append(label,track,amount);box.append(row);
     }
   }
   function renderTariffTable(consumption){
@@ -258,8 +306,9 @@
     renderApplianceChoices();syncStaffQuick();renderSimulator();
   }
   function localeUI() {
-    $("historySearchLabel").textContent = tr("Search client or unit", "Buscar cliente o unidad");
-    $("historySearch").placeholder = tr("Name or unit", "Nombre o unidad");
+    renderTheme();
+    $("historySearchLabel").textContent = tr("Search client, unit or reference", "Buscar cliente, unidad o referencia");
+    $("historySearch").placeholder = tr("Name, unit or reference", "Nombre, unidad o referencia");
     $("historyMonthLabel").textContent = tr("Month", "Mes");
     $("historyStatusLabel").textContent = tr("Payment status", "Estado del cobro");
     const selected = $("historyStatus").value;
@@ -292,6 +341,12 @@
   function updateCloudControls() {
     const cloud = window.electricCloud;
     const signed = !!cloud?.uid && !cloud?.anonymous;
+    const badge=$("headerCloudStatus");
+    let state="connecting",label=tr("Connecting…","Conectando…");
+    if(cloud?.localPending){state="pending";label=tr("Sync pending","Por sincronizar");}
+    else if(cloud?.connected){state="connected";label=tr("Firebase connected","Firebase conectado");}
+    else if(cloud?.status){state="offline";label=tr("No connection","Sin conexión");}
+    badge.dataset.state=state;badge.textContent=label;badge.title=cloud?.status||label;
     $("historyStorage").textContent = cloud?.connected
       ? tr("This history is public. Anyone can view invoices saved in Firebase.",
           "Este historial es público. Cualquier persona puede consultar las facturas guardadas en Firebase.")
@@ -338,8 +393,23 @@
   function inputNumber(id) { return Number($(id).value); }
   function previousInvoice() { return editingId==null?null:getHistory().find(item=>String(item.id)===String(editingId)); }
   function usesLegacyRate() { const old=previousInvoice(); return !!old && !isReservationEstimate(old); }
+  function updateMeterAlert(){
+    const a=$("prevReading"),b=$("currReading"),notice=$("meterAlert");
+    const prev=Number(a.value),curr=Number(b.value);
+    const invalidInitial=a.value!==""&&(!Number.isFinite(prev)||prev<0);
+    const invalidFinal=b.value!==""&&(!Number.isFinite(curr)||curr<0||(a.value!==""&&curr<prev));
+    const equal=a.value!==""&&b.value!==""&&prev===curr&&!usesLegacyRate();
+    [a,b].forEach(el=>el.removeAttribute("aria-invalid"));
+    if(invalidInitial)a.setAttribute("aria-invalid","true");
+    if(invalidFinal||equal)b.setAttribute("aria-invalid","true");
+    a.setAttribute("aria-describedby","meterAlert");b.setAttribute("aria-describedby","meterAlert");
+    notice.hidden=!(invalidInitial||invalidFinal||equal);
+    notice.textContent=invalidInitial?tr("The initial reading must be zero or greater.","La lectura de entrada debe ser cero o mayor."):
+      invalidFinal?tr("The final reading must be at least the initial reading.","La lectura de salida no puede ser menor que la de entrada."):
+      equal?tr("Enter a final reading greater than the initial reading.","Ingresá una lectura de salida mayor que la de entrada."):"";
+  }
   function syncRateFields() {
-    syncStaffQuick();
+    syncStaffQuick();updateMeterAlert();
     const legacy=usesLegacyRate();
     $("rateColones").readOnly=!legacy;
     $("vatRate").readOnly=!legacy;
@@ -367,7 +437,8 @@
     if (checkOut < checkIn) { error("Check-out cannot be before check-in.", "La salida no puede ser anterior a la entrada.", "checkOut"); return null; }
     if ($("prevReading").value === "" || $("currReading").value === "" ||
         !Number.isFinite(prevReading) || !Number.isFinite(currReading) || prevReading < 0 || currReading < prevReading) {
-      error("Check the meter readings.", "Revisá las lecturas del medidor.", "prevReading"); return null;
+      updateMeterAlert();
+      error("The final reading cannot be lower than the initial reading. Check both readings.", "La lectura de salida no puede ser menor que la de entrada. Revisá ambas lecturas.", "currReading"); return null;
     }
     if ($("exchangeRate").value === "" || !Number.isFinite(exchangeRate) || exchangeRate <= 0) {
       error("Enter a valid exchange rate.", "Ingresá un tipo de cambio válido.", "exchangeRate"); return null;
@@ -405,10 +476,12 @@
       date: previous?.date || new Date().toISOString(), updatedAt: new Date().toISOString(),
     };
   }
-  function duplicateOf(record) {
-    return getHistory().find((item) => String(item.id) !== String(record.id) &&
-      String(item.unitNumber || "").trim().toLowerCase() === record.unitNumber.toLowerCase() &&
-      item.checkIn === record.checkIn && item.checkOut === record.checkOut);
+  function duplicateOf(record) {return findDuplicateInvoice(record,getHistory());}
+  function approveDuplicate(record){
+    const duplicate=duplicateOf(record);
+    if(!duplicate)return true;
+    return confirm(tr("A saved invoice already exists for this unit and stay ("+invoiceReference(duplicate)+"). Save another anyway?",
+      "Ya existe un cobro para esta unidad y estadía ("+invoiceReference(duplicate)+"). ¿Querés guardar otro de todas formas?"));
   }
   function previewRow(label, value) {
     const row = document.createElement("div");
@@ -425,6 +498,7 @@
     $("previewSave").textContent = editingId ? tr("Issue / save changes", "Emitir / guardar cambios") : tr("Issue invoice", "Emitir factura");
     $("previewDraft").textContent = tr("Save draft", "Guardar borrador");
     $("previewGrid").replaceChildren(
+      previewRow(tr("Invoice reference","Referencia del cobro"),invoiceReference(record)),
       previewRow(tr("Client", "Cliente"), record.clientName),
       ...(record.preparedName?[previewRow(tr("Prepared by","Preparado por"),record.preparedName)]:[]),
       previewRow(tr("Unit", "Unidad"), record.unitNumber),
@@ -442,8 +516,7 @@
     const duplicate = duplicateOf(record);
     $("duplicateWarning").hidden = !duplicate;
     $("duplicateWarning").textContent = duplicate
-      ? tr("There is already an invoice for this unit and stay. Check it before saving another.",
-          "Ya existe una factura para esta unidad y estadía. Revisala antes de guardar otra.") : "";
+      ? tr("Possible duplicate: "+invoiceReference(duplicate)+". Review this invoice before saving.","Posible duplicado: "+invoiceReference(duplicate)+". Revisá ese cobro antes de guardar.") : "";
     $("invoicePreview").showModal();
   };
   $("previewClose").onclick = $("previewBack").onclick = () => $("invoicePreview").close();
@@ -460,6 +533,7 @@
       error("This month is closed. Reopen it before saving.", "Este mes está cerrado. Reabrilo antes de guardar.");
       return;
     }
+    if(!approveDuplicate(item))return;
     const history = getHistory().filter((r) => String(r.id) !== String(item.id));
     history.unshift(item);
     write(history);
@@ -490,6 +564,7 @@
   };
 
   function renderResult(r) {
+    $("rInvoiceReference").textContent=tr("Reference: ","Referencia: ")+invoiceReference(r);
     $("rClientName").textContent = r.clientName;
     $("rUnit").textContent = r.unitNumber;
     $("rPeriod").textContent = formatDate(r.checkIn) + " – " + formatDate(r.checkOut);
@@ -540,6 +615,7 @@
   function issueDraft(id) {
     const r=getHistory().find((item)=>String(item.id)===String(id));
     if (!r || r.workflow!=="draft" || isClosed(monthOf(r))) return;
+    if(!approveDuplicate(r))return;
     if (!confirm(tr("Issue this invoice? You can still edit it until the month is closed.",
       "¿Emitir esta factura? Podrás editarla mientras el mes siga abierto."))) return;
     updateRecord(id,{workflow:"issued"});
@@ -566,8 +642,10 @@
 
   function renderOverview() {
     const month=$("overviewMonth")?.value || new Date().toLocaleDateString("sv-SE").slice(0,7);
-    const rows=getHistory().filter((r)=>monthOf(r)===month);
-    renderMonthStats(rows);
+    const all=getHistory(),rows=all.filter((r)=>monthOf(r)===month);
+    const series=electricityMonthSeries(all,month,2);
+    const previousRows=all.filter(r=>monthOf(r)===series[0]?.month);
+    renderMonthStats(rows,previousRows);renderTrend(all,month);
     const draft=rows.filter((r)=>r.workflow==="draft");
     const pending=rows.filter((r)=>r.workflow!=="draft" && (r.status||"pending")==="pending");
     const sent=rows.filter((r)=>r.workflow!=="draft" && r.status==="sent");
@@ -594,10 +672,10 @@
     ];
     cards.replaceChildren();
     for(const [label,count,status] of items){
-      const button=document.createElement("button");button.type="button";button.className="electric-overview-card";
+      const button=document.createElement("button");button.type="button";button.className="electric-overview-card";button.dataset.stage=status;
       const small=document.createElement("span");small.textContent=label;
       const strong=document.createElement("strong");strong.textContent=String(count);
-      const arrow=document.createElement("span");arrow.textContent="Ver facturas →";
+      const arrow=document.createElement("span");arrow.textContent=tr("View invoices →","Ver facturas →");
       button.append(small,strong,arrow);
       button.onclick=()=>{
         $("historyMonth").value=month;$("historyStatus").value=status;
@@ -666,7 +744,7 @@
     const month = $("historyMonth").value;
     const status = $("historyStatus").value;
     const filtered = all.filter((r) =>
-      (!search || [r.clientName,r.unitNumber].some((value) => String(value || "").toLocaleLowerCase().includes(search))) &&
+      (!search || [r.clientName,r.unitNumber,invoiceReference(r)].some((value) => String(value || "").toLocaleLowerCase().includes(search))) &&
       (!month || (r.checkOut || r.checkIn || "").startsWith(month)) &&
       (!status || (status === "draft" ? r.workflow === "draft" : r.workflow !== "draft" && (r.status || "pending") === status)));
     $("historyCount").textContent = tr(`${filtered.length} of ${all.length} invoices`, `${filtered.length} de ${all.length} facturas`);
@@ -689,9 +767,10 @@
       name.textContent = `${r.clientName || "—"} · #${r.unitNumber || "—"}`;
       const date = document.createElement("div"); date.className = "history-item-date";
       date.textContent = tr("Stay", "Estadía") + ": " + formatDate(r.checkIn) + " – " + formatDate(r.checkOut);
-      identity.append(name,date);
+      const reference=document.createElement("div");reference.className="invoice-reference";reference.textContent=invoiceReference(r);
+      identity.append(name,date,reference);
       const badges=document.createElement("div");badges.className="invoice-badges";
-      const stage=document.createElement("span");stage.textContent=r.workflow==="draft" ? tr("DRAFT","BORRADOR") : tr("ISSUED","EMITIDA");
+      const stage=document.createElement("span");stage.className="payment-badge";stage.dataset.stage=paymentStage(r);stage.textContent=paymentLabel(paymentStage(r));
       badges.append(stage);
       if (isClosed(monthOf(r))) { const lock=document.createElement("span");lock.textContent=tr("MONTH CLOSED","MES CERRADO");badges.append(lock); }
       identity.append(badges);
