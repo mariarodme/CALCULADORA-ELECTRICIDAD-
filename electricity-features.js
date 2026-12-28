@@ -135,17 +135,13 @@
       rows.append(row);
     }
   }
-  function renderSimulator(){
+  function currentSimulation(){
     const consumption=Number($("simConsumption").value),exchange=Number($("simExchange").value);
     const r=$("simConsumption").value!==""&&$("simExchange").value!==""?reservationEstimate(consumption,exchange):null;
-    const detail=$("simDetails");detail.replaceChildren();
-    $("simUSD").textContent=r&&Number.isFinite(r.totalUSD)?formatUSD(r.totalUSD):"—";
-    $("simCRC").textContent=r&&Number.isFinite(r.totalColones)?formatCRC(r.totalColones):"—";
-    renderTariffTable(r?.consumption);
-    if(!r||!Number.isFinite(r.totalUSD)){
-      $("simNote").textContent=tr("Enter a positive consumption and a valid exchange rate. Nothing is saved.","Ingresá un consumo mayor a cero y un tipo de cambio válido. No se guarda ningún registro.");return;
-    }
-    const entries=[
+    return r&&Number.isFinite(r.totalUSD)&&Number.isFinite(r.totalColones)?{...r,exchangeRate:exchange}:null;
+  }
+  function simulationRows(r){
+    return [
       [tr("Block rate per kWh","Tarifa del bloque por kWh"),formatCRC(r.rateColones)],
       [tr("Energy","Energía"),formatCRC(r.energy)],
       [tr("Fixed charge","Cargo fijo"),formatCRC(r.fixed)],
@@ -155,9 +151,65 @@
       [tr("Service (10%)","Servicio (10%)"),formatCRC(r.service)],
       [tr("Service VAT (13%)","IVA servicio (13%)"),formatCRC(r.serviceVat)]
     ];
+  }
+  function renderSimulator(){
+    const r=currentSimulation();
+    $("simPrint").disabled=!r;
+    const detail=$("simDetails");detail.replaceChildren();
+    $("simUSD").textContent=r&&Number.isFinite(r.totalUSD)?formatUSD(r.totalUSD):"—";
+    $("simCRC").textContent=r&&Number.isFinite(r.totalColones)?formatCRC(r.totalColones):"—";
+    renderTariffTable(r?.consumption);
+    if(!r||!Number.isFinite(r.totalUSD)){
+      $("simNote").textContent=tr("Enter a positive consumption and a valid exchange rate. Nothing is saved.","Ingresá un consumo mayor a cero y un tipo de cambio válido. No se guarda ningún registro.");return;
+    }
+    const entries=simulationRows(r);
     for(const [label,value] of entries)detail.append(previewRow(label,value));
     $("simNote").textContent=tr("Reservation estimate. This simulation does not create an invoice or modify the history.","Estimación de reserva. Esta simulación no crea facturas ni modifica el historial.");
   }
+  // The print report is generated only from simulator values; it does not save or edit invoices.
+  const simPrintReport=document.createElement("section");
+  simPrintReport.id="simPrintReport";
+  simPrintReport.className="sim-print-report";
+  document.body.append(simPrintReport);
+  function reportElement(tag,content,className){
+    const element=document.createElement(tag);
+    if(content!==undefined)element.textContent=content;
+    if(className)element.className=className;
+    return element;
+  }
+  function renderSimulationReport(r){
+    const head=reportElement("header",undefined,"sim-print-head");
+    head.append(reportElement("small","MONTE CARLO CONDOMINIUMS"),
+      reportElement("h1",tr("Electricity estimate","Estimación de electricidad")),
+      reportElement("p",new Date().toLocaleDateString(tr("en-US","es-CR"),{year:"numeric",month:"long",day:"numeric"})));
+    const inputs=reportElement("div",undefined,"sim-print-inputs");
+    inputs.append(previewRow(tr("Estimated consumption","Consumo estimado"),formatAmount(r.consumption)+" kWh"),
+      previewRow(tr("Exchange rate","Tipo de cambio"),"₡"+formatAmount(r.exchangeRate)+" / $1"));
+    const details=reportElement("table",undefined,"sim-print-table");
+    const caption=reportElement("caption",tr("Charge breakdown","Desglose de cargos"));
+    details.append(caption);
+    const tbody=reportElement("tbody");
+    for(const [label,value] of simulationRows(r)){
+      const row=reportElement("tr");
+      const th=reportElement("th",label);th.scope="row";
+      row.append(th,reportElement("td",value));tbody.append(row);
+    }
+    details.append(tbody);
+    const totals=reportElement("div",undefined,"sim-print-totals");
+    for(const [label,value] of [[tr("Total in dollars","Total en dólares"),formatUSD(r.totalUSD)],[tr("Total in colones","Total en colones"),formatCRC(r.totalColones)]]){
+      const card=reportElement("div");card.append(reportElement("span",label),reportElement("strong",value));totals.append(card);
+    }
+    const note=reportElement("p",tr("Reservation estimate · reference rates 2025–2026. This simulation does not create an invoice or modify the history.","Estimación de reserva · tarifas de referencia 2025–2026. Esta simulación no crea facturas ni modifica el historial."),"sim-print-foot");
+    simPrintReport.replaceChildren(head,inputs,details,totals,note);
+  }
+  function finishSimulationPrint(){document.body.classList.remove("sim-printing");}
+  window.addEventListener("afterprint",finishSimulationPrint);
+  $("simPrint").onclick=()=>{
+    const r=currentSimulation();if(!r)return;
+    renderSimulationReport(r);
+    document.body.classList.add("sim-printing");
+    try{window.print();}catch(error){finishSimulationPrint();alert(tr("Unable to open printing.","No se pudo abrir la impresión."));}
+  };
   const appliancePresets=[
     ["ac","Air conditioning","Aires acondicionados",180],
     ["fridge","Refrigerator","Refrigerador",45],
@@ -193,6 +245,7 @@
     $("simExchangeLabel").textContent=tr("Exchange rate (₡ per $1)","Tipo de cambio (₡ por $1)");
     $("simTotalLabel").textContent=tr("Estimated total","Total estimado");
     $("simClear").textContent=tr("Clear","Limpiar");
+    $("simPrint").textContent=tr("Print / PDF","Imprimir / PDF");
     $("tariffTableTitle").textContent=tr("Rates by block","Tarifas por bloques");
     $("tariffTableHint").textContent=tr("2025–2026 reference rates used by the reservation estimator.","Tarifas de referencia 2025–2026 utilizadas en la estimación de reservas.");
     $("tariffBlockLabel").textContent=tr("Consumption (kWh)","Consumo (kWh)");

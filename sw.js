@@ -1,8 +1,8 @@
-const CACHE_NAME = "mc-electricity-v8-tools";
+const CACHE_NAME = "mc-electricity-v9-sim-print";
 const BASE = "/CALCULADORA-ELECTRICIDAD-";
 const ASSETS = [BASE + "/", BASE + "/index.html", BASE + "/manifest.json",
   BASE + "/electricity-icon.svg", BASE + "/monte_carlo_hero.png",
-  BASE + "/electricity-features.css", BASE + "/electricity-features.css?v=20261228-tools-1", BASE + "/electricity-features.js", BASE + "/electricity-features.js?v=20261228-tools-1",
+  BASE + "/electricity-features.css", BASE + "/electricity-features.css?v=20261228-sim-print-1", BASE + "/electricity-features.js", BASE + "/electricity-features.js?v=20261228-sim-print-1",
   BASE + "/electricity-xlsx.js", BASE + "/electricity-config.js", BASE + "/electricity-cloud.js"];
 self.addEventListener("install", (event) => {
   self.skipWaiting();

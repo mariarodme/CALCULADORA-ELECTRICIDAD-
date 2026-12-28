@@ -122,3 +122,28 @@
 .appliance-choices input{margin-top:2px;accent-color:#405844;flex-shrink:0}
 @media(max-width:800px){.electric-tools-grid{grid-template-columns:1fr}}
 @media(max-width:560px){.tabs{flex-wrap:wrap;gap:8px}.electric-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.electric-stat strong{font-size:19px}.unit-chart-label{flex-direction:column;gap:3px}.unit-chart-label span{text-align:left}.appliance-choices{grid-template-columns:1fr}.tariff-table th,.tariff-table td{padding:10px 6px;font-size:12px}}
+
+.sim-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#simPrint:disabled{opacity:.48;cursor:not-allowed}
+.sim-print-report{display:none}
+@media print{
+  body.sim-printing{margin:0!important;padding:0!important;background:#fff!important;color:#243b2b!important}
+  body.sim-printing>:not(#simPrintReport){display:none!important}
+  body.sim-printing #simPrintReport{display:block!important;width:100%;max-width:180mm;margin:0 auto;padding:6mm 4mm;font:12pt/1.35 Arial,Helvetica,sans-serif;color:#243b2b}
+  #simPrintReport .sim-print-head{border:0;border-bottom:2px solid #405844;text-align:center;padding:0 0 5mm;margin:0 0 5mm;position:static}
+  #simPrintReport h1{font:normal 23pt/1.2 Georgia,serif;letter-spacing:0;text-transform:none;margin:3mm 0 1mm;color:#243b2b}
+  #simPrintReport .sim-print-head small{font:10pt Arial,sans-serif;letter-spacing:.08em}
+  #simPrintReport .sim-print-head p{margin:0;font:10pt Arial,sans-serif}
+  #simPrintReport .sim-print-inputs{margin-bottom:5mm}
+  #simPrintReport .sim-print-inputs>div{display:flex;justify-content:space-between;gap:10px;padding:2mm 0;border-bottom:1px solid #d3d9d1}
+  #simPrintReport .sim-print-table{width:100%;border-collapse:collapse;font-size:10.5pt;break-inside:avoid}
+  #simPrintReport .sim-print-table caption{text-align:left;font-size:13pt;font-weight:bold;padding:0 0 2mm}
+  #simPrintReport .sim-print-table th,#simPrintReport .sim-print-table td{padding:2.2mm 0;border-bottom:1px solid #d3d9d1}
+  #simPrintReport .sim-print-table th{text-align:left;font-weight:normal}
+  #simPrintReport .sim-print-table td{text-align:right;font-weight:bold}
+  #simPrintReport .sim-print-totals{display:grid;grid-template-columns:1fr 1fr;gap:4mm;margin-top:6mm;break-inside:avoid}
+  #simPrintReport .sim-print-totals>div{display:grid;gap:2mm;text-align:center;border:1.5px solid #405844;border-radius:4px;padding:4mm}
+  #simPrintReport .sim-print-totals span{font-size:10pt}
+  #simPrintReport .sim-print-totals strong{font:normal 22pt/1.2 Georgia,serif;overflow-wrap:anywhere}
+  #simPrintReport .sim-print-foot{font-size:9pt;margin:5mm 0 0;line-height:1.4}
+}
