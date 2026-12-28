@@ -649,7 +649,7 @@ main{padding:36px 0 70px}
 @media(max-width:560px){.wrap{width:calc(100% - 30px)}.nav{grid-template-columns:1fr;align-items:center;gap:8px;padding:12px 0}.brand{font-size:25px!important;min-width:0!important;text-align:center}.tabs{flex-direction:row;justify-content:center;gap:9px}.tabs .tab-btn{font-size:11px;padding:8px 3px}.language-control select{max-width:100px;font-size:11px;padding:7px 6px}.hero{height:230px}.hero-copy{left:18px;right:18px}.hero-copy h1{font-size:38px!important}.hero-copy small{font-size:11px}.hero-copy .sub{font-size:11px}main{padding:25px 0 55px}.section-intro h2{font-size:30px}.fields,.fields.three{grid-template-columns:1fr;gap:15px}.actions{flex-direction:column-reverse}.actions button{width:100%}.result-rows{grid-template-columns:repeat(2,minmax(0,1fr))}.result-row:nth-child(n){border-right:1px solid var(--line)}.result-row:nth-child(2n){border-right:0}.result-actions{display:grid;grid-template-columns:1fr 1fr}.result-actions button{width:100%;padding:10px}.history-item-details{grid-template-columns:repeat(2,1fr)}.history-actions{display:grid;grid-template-columns:1fr 1fr}.history-actions button{width:100%}.footer-inner{grid-template-columns:1fr 1fr}.footer-brand,.footer-copy{grid-column:1/-1}}
 @media(max-width:380px){.nav{grid-template-columns:1fr}.brand{text-align:center}.tabs{justify-content:center}.result-rows{grid-template-columns:1fr}.result-row:nth-child(n){border-right:0}}
 </style>
-<link rel="stylesheet" href="electricity-features.css?v=20261228-sim-print-1">
+<link rel="stylesheet" href="electricity-features.css?v=20261228-one-print-1">
 <style>
 html.embedded header{position:static;box-shadow:none;border-bottom:1px solid #e1e0d8}
 html.embedded header .brand,html.embedded header .nav-links,html.embedded .hero,html.embedded footer,html.embedded .install-banner{display:none!important}
@@ -811,9 +811,7 @@ html.embedded .wrap{width:min(100% - 32px,1180px)}
     <div class="result-row"><span class="result-label">Exchange Rate</span><span class="result-value" id="rExchange">—</span></div>
   </div>
   <div class="result-actions">
-    <button class="btn-primary" onclick="printInvoice()">Print</button><button class="btn-download" onclick="downloadCurrentPDF()">Download PDF</button>
-    <button class="btn-whatsapp" onclick="shareWhatsApp()">WhatsApp</button>
-    <button class="btn-email" onclick="shareEmail()">Email</button>
+    <button class="btn-primary" type="button" onclick="printInvoice()">Print / PDF</button>
   </div>
 </div>
 
@@ -870,7 +868,7 @@ html.embedded .wrap{width:min(100% - 32px,1180px)}
   <div class="wrap footer-inner">
     <div class="footer-brand">Monte Carlo</div>
     <div class="footer-col"><h4>Calculator</h4><p>Billing<br>Rates<br>Meter Readings</p></div>
-    <div class="footer-col"><h4>Invoice</h4><p>History<br>Print / PDF<br>WhatsApp · Email</p></div>
+    <div class="footer-col"><h4>Invoice</h4><p>History<br>Print / PDF</p></div>
     <div class="footer-copy">Monte Carlo Condominiums · Electricity Calculator · Internal Use</div>
   </div>
 </footer>
@@ -972,7 +970,7 @@ function renderHistory(){
   list.innerHTML=history.map(function(r){
     var nights=0;if(r.checkIn&&r.checkOut)nights=Math.round((new Date(r.checkOut)-new Date(r.checkIn))/(1000*60*60*24));
     var id=Number(r.id)||0,when=new Date(r.date);var dateText=isNaN(when.getTime())?'—':when.toLocaleDateString(es?'es-CR':'en-US',{year:'numeric',month:'short',day:'numeric'});
-    return '<div class="history-item"><div class="history-item-header"><div><div class="history-item-name">'+escapeHTML(r.clientName)+' · #'+escapeHTML(r.unitNumber)+'</div><div class="history-item-date">'+(es?'Generado: ':'Generated: ')+dateText+'</div></div><button class="btn-danger" type="button" onclick="deleteHistoryItem('+id+')" aria-label="'+(es?'Eliminar factura':'Delete invoice')+'">×</button></div><div class="history-item-details"><div><div class="history-detail-label">'+(es?'Período':'Period')+'</div><div class="history-detail-value">'+formatDate(r.checkIn)+' – '+formatDate(r.checkOut)+'</div></div><div><div class="history-detail-label">'+(es?'Noches':'Nights')+'</div><div class="history-detail-value">'+(nights||'—')+'</div></div><div><div class="history-detail-label">'+(es?'Consumo':'Consumption')+'</div><div class="history-detail-value">'+Number(r.consumption).toFixed(2)+' kWh</div></div></div><div class="history-item-total"><span class="history-total-label">'+(es?'Total a pagar':'Total Due')+'</span><span class="history-total-usd">$'+Number(r.totalUSD).toFixed(2)+'</span></div><div class="history-actions"><button class="btn-primary" onclick="printFromHistory('+id+')">'+(es?'Imprimir':'Print')+'</button><button class="btn-download" onclick="downloadHistoryPDF('+id+')">'+(es?'Descargar PDF':'Download PDF')+'</button><button class="btn-whatsapp" onclick="shareWhatsAppFromHistory('+id+')">WhatsApp</button><button class="btn-email" onclick="shareEmailFromHistory('+id+')">'+(es?'Correo':'Email')+'</button></div></div>'
+    return '<div class="history-item"><div class="history-item-header"><div><div class="history-item-name">'+escapeHTML(r.clientName)+' · #'+escapeHTML(r.unitNumber)+'</div><div class="history-item-date">'+(es?'Generado: ':'Generated: ')+dateText+'</div></div><button class="btn-danger" type="button" onclick="deleteHistoryItem('+id+')" aria-label="'+(es?'Eliminar factura':'Delete invoice')+'">×</button></div><div class="history-item-details"><div><div class="history-detail-label">'+(es?'Período':'Period')+'</div><div class="history-detail-value">'+formatDate(r.checkIn)+' – '+formatDate(r.checkOut)+'</div></div><div><div class="history-detail-label">'+(es?'Noches':'Nights')+'</div><div class="history-detail-value">'+(nights||'—')+'</div></div><div><div class="history-detail-label">'+(es?'Consumo':'Consumption')+'</div><div class="history-detail-value">'+Number(r.consumption).toFixed(2)+' kWh</div></div></div><div class="history-item-total"><span class="history-total-label">'+(es?'Total a pagar':'Total Due')+'</span><span class="history-total-usd">$'+Number(r.totalUSD).toFixed(2)+'</span></div><div class="history-actions"><button class="btn-primary" type="button" onclick="printFromHistory('+id+')">'+(es?'Imprimir / PDF':'Print / PDF')+'</button></div></div>'
   }).join('')
 }
 function buildMessage(r){
@@ -1253,10 +1251,10 @@ const UI_TRANSLATIONS = [
   ['.result-row:nth-child(1) .result-label','Cliente'],['.result-row:nth-child(2) .result-label','Unidad'],
   ['.result-row:nth-child(3) .result-label','Período'],['.result-row:nth-child(4) .result-label','Consumo'],['.result-row:nth-child(5) .result-label','Tarifa por kWh'],
   ['.result-row:nth-child(6) .result-label','Subtotal'],['.result-row:nth-child(8) .result-label','Total en colones'],['.result-row:nth-child(9) .result-label','Tipo de cambio'],
-  ['.result-actions .btn-primary','Imprimir'],['.result-actions .btn-download','Descargar PDF'],['.result-actions .btn-email','Correo'],
+  ['.result-actions .btn-primary','Imprimir / PDF'],
   ['.history-head .card-title','Historial de facturas'],['.history-head .btn-danger','Eliminar todo'],['#historyStorage','El historial se guarda solo en este navegador.'],
   ['.footer-col:nth-child(2) h4','Calculadora'],['.footer-col:nth-child(2) p','Cobro<br>Tarifas<br>Lecturas del medidor',true],
-  ['.footer-col:nth-child(3) h4','Factura'],['.footer-col:nth-child(3) p','Historial<br>Imprimir / PDF<br>WhatsApp · Correo',true],
+  ['.footer-col:nth-child(3) h4','Factura'],['.footer-col:nth-child(3) p','Historial<br>Imprimir / PDF',true],
   ['.footer-copy','Condominios Monte Carlo · Calculadora de electricidad · Uso interno']
 ];
 function getLanguage(){return document.getElementById('languageSelect').value==='en'?'en':'es'}
@@ -1276,7 +1274,7 @@ let preferred='es';try{preferred=localStorage.getItem('mc_electricity_lang')||'e
 setLanguage(preferred);
 </script>
 <script src="electricity-xlsx.js?v=20260928-2"></script>
-<script src="electricity-features.js?v=20261228-sim-print-1"></script>
+<script src="electricity-features.js?v=20261228-one-print-1"></script>
 <script src="electricity-config.js?v=20260928-2"></script>
 <script src="electricity-cloud.js?v=20261228-public-1"></script>
 <script>

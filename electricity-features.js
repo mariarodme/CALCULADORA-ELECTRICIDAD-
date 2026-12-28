@@ -736,10 +736,7 @@
         if (r.workflow === "draft") button(tr("Issue invoice","Emitir factura"),"btn-primary",()=>issueDraft(r.id));
       }
       button(tr("Duplicate","Duplicar"),"btn-secondary",()=>duplicateRecord(r.id));
-      if (r.workflow !== "draft") button(tr("Print","Imprimir"),"btn-secondary",()=>generatePrint(r,r.preparedName||"",r.preparedTitle||""));
-      if (r.workflow !== "draft") button(tr("Download PDF","Descargar PDF"),"btn-download",()=>downloadPDFRecord(r,r.preparedName||"",r.preparedTitle||""));
-      if (r.workflow !== "draft") button("WhatsApp","btn-whatsapp",()=>window.open("https://wa.me/?text="+encodeURIComponent(buildMessage(r)),"_blank"));
-      if (r.workflow !== "draft") button(tr("Email","Correo"),"btn-email",()=>{location.href="mailto:?subject="+encodeURIComponent(tr("Electricity Invoice","Cobro de electricidad")+" – "+r.clientName)+"&body="+encodeURIComponent(buildMessage(r))});
+      if (r.workflow !== "draft") button(tr("Print / PDF","Imprimir / PDF"),"btn-primary",()=>generatePrint(r,r.preparedName||"",r.preparedTitle||""));
       if (editable) button(tr("Delete","Eliminar"),"btn-danger",()=>deleteHistoryItem(r.id));
       article.append(head,details,payment,actions); list.append(article);
     });
