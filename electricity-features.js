@@ -9,8 +9,7 @@
   const originalClearForm = clearForm;
 
   function storageKey() {
-    const uid = window.electricCloud?.uid;
-    return uid ? `${LEGACY_KEY}:user:${uid}` : LEGACY_KEY;
+    return window.electricCloud?.storageKey || LEGACY_KEY + ":public:v1";
   }
   function read(key) {
     try {
@@ -48,11 +47,14 @@
         <button type="button" class="preview-close" id="previewClose" aria-label="Close / Cerrar">×</button></div>
       <div class="preview-grid" id="previewGrid"></div>
       <p class="duplicate-warning" id="duplicateWarning" hidden></p>
+       <p class="workflow-note" id="publicPreviewNotice"></p>
       <div class="preview-actions"><button type="button" class="btn-secondary" id="previewBack"></button>
         <button type="button" class="btn-secondary" id="previewDraft"></button>
         <button type="button" class="btn-primary" id="previewSave"></button></div>
     </dialog>`;
   document.querySelector(".actions").before(mount.children[0]);
+  const publicNotice=document.createElement("p"); publicNotice.className="workflow-note"; publicNotice.id="publicInvoiceNotice";
+  document.querySelector(".actions").before(publicNotice);
   document.body.append(mount.children[0]);
   document.querySelector("#page-history .history-count").insertAdjacentHTML("beforebegin", `
     <section class="history-tools" aria-label="History filters / Filtros de historial">
@@ -90,11 +92,13 @@
     $("reportHeading").textContent = tr("Monthly report", "Reporte mensual");
     $("reportHint").textContent = tr("Uses the month selected above. Download an Excel workbook.", "Usa el mes seleccionado arriba. Descargá el archivo de Excel.");
     $("downloadMonthly").textContent = tr("Download Excel", "Descargar Excel");
-    $("cloudHeading").textContent = tr("Shared history", "Historial compartido");
-    $("electricLogin").textContent = tr("Sign in with Google", "Entrar con Google");
+    $("cloudHeading").textContent = tr("Public history", "Historial público");
+    $("publicInvoiceNotice").textContent = tr("Public invoices: anyone can see the information you save, including names, dates and amounts. Enter only information you are authorized to publish.", "Facturas públicas: cualquier persona puede ver los datos que guardés, incluidos nombres, fechas y montos. Ingresá solo información que estés autorizada a publicar.");
+    $("publicPreviewNotice").textContent = tr("Saving this invoice makes its billing details publicly visible.", "Al guardar, los datos de este cobro serán públicos.");
+    $("electricLogin").textContent = tr("Sign in with Google to recover old invoices", "Entrar con Google para recuperar facturas anteriores");
     $("electricImport").textContent = window.electricCloud?.localPending
       ? tr("Sync pending changes", "Sincronizar cambios pendientes")
-      : tr("Import this device's invoices", "Subir facturas de este dispositivo");
+      : tr("Publish previous invoices", "Publicar facturas anteriores");
     $("electricLogout").textContent = tr("Sign out", "Salir");
     $("previewDraft").textContent = tr("Save draft", "Guardar borrador");
     renderOverview();
@@ -102,24 +106,22 @@
   }
   function updateCloudControls() {
     const cloud = window.electricCloud;
-    const signed = !!cloud?.uid;
+    const signed = !!cloud?.uid && !cloud?.anonymous;
     $("historyStorage").textContent = cloud?.connected
-      ? tr("Online history is connected. Invoices saved here are available on your devices.",
-          "Historial conectado en línea. Las facturas que guardés aquí estarán disponibles en tus dispositivos.")
-      : signed
-        ? tr("Check the online connection status in Shared history below.",
-            "Revisá el estado de la conexión en Historial compartido, más abajo.")
-        : tr("History is saved only in this browser.",
-            "El historial se guarda solo en este navegador.");
+      ? tr("This history is public. Anyone can view invoices saved in Firebase.",
+          "Este historial es público. Cualquier persona puede consultar las facturas guardadas en Firebase.")
+      : tr("Public history is not connected. The displayed information may be out of date.",
+          "El historial público no está conectado. La información visible puede estar desactualizada.");
     $("electricImport").textContent = cloud?.localPending
       ? tr("Sync pending changes", "Sincronizar cambios pendientes")
-      : tr("Import this device's invoices", "Subir facturas de este dispositivo");
+      : tr("Publish previous invoices", "Publicar facturas anteriores");
     $("electricLogin").hidden = signed;
     $("electricLogout").hidden = !signed;
-    $("electricImport").hidden = !signed || !cloud?.importable()?.length || !cloud?.connected;
+    $("electricImport").hidden = !cloud?.uid || !cloud?.connected || (!cloud?.localPending && !cloud?.importable()?.length);
+    document.querySelector(".history-head .btn-danger").hidden=true;
     if (!cloud?.status) $("electricCloudStatus").textContent =
-      tr("Sign in to see your invoices on your other devices. Until then, they remain in this browser.",
-        "Entrá para ver las facturas en tus otros dispositivos. Hasta entonces, quedan en este navegador.");
+      tr("Public history is loading. Google sign-in is optional for recovering private invoices.",
+        "Cargando el historial público. Ingresar con Google es opcional para recuperar facturas privadas.");
     else $("electricCloudStatus").textContent = cloud.status;
   }
   window.electricityRefreshUI = () => { localeUI(); renderHistory(); };
@@ -178,6 +180,7 @@
     const previous = getHistory().find((item) => String(item.id) === String(editingId));
     return {
       id: previous?.id ?? (globalThis.crypto?.randomUUID?.() || String(Date.now())),
+      ownerUid: previous?.ownerUid || window.electricCloud?.uid || "",
       clientName, unitNumber, checkIn, checkOut, prevReading, currReading,
       rateColones, exchangeRate, vatRate, consumption, subtotalColones, vatAmount,
       totalColones, totalUSD: totalColones / exchangeRate,
@@ -233,6 +236,9 @@
   });
   function savePreview(asDraft) {
     if (!previewRecord) return;
+    if (editingId != null && !window.electricCloud?.canEdit(getHistory().find(r=>String(r.id)===String(editingId)))) {
+      error("Only the author or an administrator can edit this invoice.", "Solo quien creó el cobro o un administrador puede editarlo."); return;
+    }
     const item = {...previewRecord, workflow:asDraft ? "draft" : "issued"};
     if (isClosed(monthOf(item))) {
       error("This month is closed. Reopen it before saving.", "Este mes está cerrado. Reabrilo antes de guardar.");
@@ -282,6 +288,7 @@
   function editRecord(id) {
     const r = getHistory().find((item) => String(item.id) === String(id));
     if (!r) return;
+    if (!window.electricCloud?.canEdit(r)) { error("This invoice belongs to another user.", "Esta factura pertenece a otro usuario."); return; }
     if (isClosed(monthOf(r))) { error("This month is closed.", "Este mes está cerrado."); return; }
     editingId = r.id; activeRecord = null;
     for (const key of ["clientName","unitNumber","checkIn","checkOut","prevReading","currReading",
@@ -319,7 +326,7 @@
   }
   function updateRecord(id, patch) {
     const current = getHistory();
-    const old = current.find((r) => String(r.id) === String(id)); if (!old) return;
+    const old = current.find((r) => String(r.id) === String(id)); if (!old || !window.electricCloud?.canEdit(old)) return;
     if (isClosed(monthOf(old))) { error("This month is closed.", "Este mes está cerrado."); return; }
     const record = {...old, ...patch, updatedAt:new Date().toISOString()};
     write(current.map((r) => String(r.id) === String(id) ? record : r));
@@ -327,19 +334,14 @@
   }
   deleteHistoryItem = function (id) {
     const item=getHistory().find((r)=>String(r.id)===String(id));
+    if (!item || !window.electricCloud?.canEdit(item)) return;
     if (item && isClosed(monthOf(item))) { error("This month is closed.", "Este mes está cerrado."); return; }
     if (!confirm(tr("Delete this invoice?","¿Eliminar esta factura?"))) return;
     write(getHistory().filter((r) => String(r.id) !== String(id)));
     window.electricCloud?.change({kind:"delete", id});
   };
   clearHistory = function () {
-    if (closures().length) {
-      error("Reopen closed months before deleting all invoices.", "Reabrí los meses cerrados antes de eliminar todas las facturas."); return;
-    }
-    if (!confirm(tr("Delete ALL invoices in this history? This cannot be undone.",
-      "¿Eliminar TODAS las facturas de este historial? No se puede deshacer."))) return;
-    write([]);
-    window.electricCloud?.change({kind:"clear"});
+    error("Bulk deletion is disabled for the public history.", "El borrado masivo está deshabilitado para proteger el historial público.");
   };
 
   function renderOverview() {
@@ -404,8 +406,11 @@
       ? tr("Reopen the month to make corrections.","Reabrí el mes si necesitás corregir algo.")
       : tr("Review the report before closing. Editing and deleting invoices will be blocked.","Revisá el reporte antes de cerrar. Se bloqueará la edición y eliminación de facturas.");
     $("closeMonthButton").textContent=closed ? tr("Reopen month","Reabrir mes") : tr("Close month","Cerrar mes");
+    $("closeMonthButton").disabled=!window.electricCloud?.admin;
+    if (!window.electricCloud?.admin) $("closeHint").textContent=tr("Only the administrator can close or reopen months.", "Solo un administrador puede cerrar o reabrir meses.");
   }
   $("closeMonthButton").onclick=()=>{
+    if (!window.electricCloud?.admin) return;
     const month=$("overviewMonth").value;
     if(!/^\d{4}-\d{2}$/.test(month)) { error("Select a month.","Elegí un mes.","overviewMonth");return; }
     const marker=closures().find((item)=>item.month===month);
@@ -478,17 +483,18 @@
         previewRow(tr("Total CRC", "Total en colones"), "₡" + Number(r.totalColones || 0).toLocaleString("en-US",{minimumFractionDigits:2})),
         previewRow(tr("Generated", "Generada"), new Date(r.date || Date.now()).toLocaleDateString(getLanguage()==="es"?"es-CR":"en-US"))
       );
+      const editable=!!window.electricCloud?.canEdit(r) && !isClosed(monthOf(r));
       const payment = document.createElement("div"); payment.className = "payment-controls";
       const statusLabel = document.createElement("label"); statusLabel.textContent = tr("Payment status", "Estado del cobro");
       const statusSelect = document.createElement("select");
       [["pending",tr("Pending","Pendiente")],["sent",tr("Sent","Enviado")],["paid",tr("Paid","Pagado")]]
         .forEach(([value,label]) => statusSelect.add(new Option(label,value)));
       statusSelect.value = r.status || "pending";
-      statusSelect.disabled = r.workflow === "draft" || isClosed(monthOf(r));
+      statusSelect.disabled = r.workflow === "draft" || !editable;
       const dateLabel = document.createElement("label"); dateLabel.textContent = tr("Payment date", "Fecha de pago");
       const paidInput = document.createElement("input"); paidInput.type = "date"; paidInput.value = r.paidAt || "";
       paidInput.setAttribute("aria-label", tr("Payment date", "Fecha de pago"));
-      paidInput.disabled = r.workflow === "draft" || isClosed(monthOf(r));
+      paidInput.disabled = r.workflow === "draft" || !editable;
       statusSelect.onchange = () => {
         if (statusSelect.value === "paid" && !paidInput.value) {
           error("Select a payment date before marking this invoice paid.",
@@ -503,7 +509,7 @@
       statusLabel.append(statusSelect); dateLabel.append(paidInput); payment.append(statusLabel,dateLabel);
       const actions = document.createElement("div"); actions.className = "history-actions";
       const button = (label,cls,fn) => {const b=document.createElement("button");b.type="button";b.className=cls;b.textContent=label;b.onclick=fn;actions.append(b)};
-      if (!isClosed(monthOf(r))) {
+      if (editable) {
         button(tr("Edit","Editar"),"btn-secondary",()=>editRecord(r.id));
         if (r.workflow === "draft") button(tr("Issue invoice","Emitir factura"),"btn-primary",()=>issueDraft(r.id));
       }
@@ -512,7 +518,7 @@
       if (r.workflow !== "draft") button(tr("Download PDF","Descargar PDF"),"btn-download",()=>downloadPDFRecord(r,r.preparedName||"",r.preparedTitle||""));
       if (r.workflow !== "draft") button("WhatsApp","btn-whatsapp",()=>window.open("https://wa.me/?text="+encodeURIComponent(buildMessage(r)),"_blank"));
       if (r.workflow !== "draft") button(tr("Email","Correo"),"btn-email",()=>{location.href="mailto:?subject="+encodeURIComponent(tr("Electricity Invoice","Cobro de electricidad")+" – "+r.clientName)+"&body="+encodeURIComponent(buildMessage(r))});
-      if (!isClosed(monthOf(r))) button(tr("Delete","Eliminar"),"btn-danger",()=>deleteHistoryItem(r.id));
+      if (editable) button(tr("Delete","Eliminar"),"btn-danger",()=>deleteHistoryItem(r.id));
       article.append(head,details,payment,actions); list.append(article);
     });
   };
@@ -542,12 +548,12 @@
   $("electricImport").onclick = () => {
     const cloud=window.electricCloud;
     if (!cloud) return;
-    if (confirm(cloud.localPending
-      ? tr("Sync the changes made on this device with the online history?",
-          "¿Sincronizar los cambios realizados en este dispositivo con el historial en línea?")
-      : tr("Add invoices from this device to your online history? Existing online invoices will remain.",
-          "¿Agregar las facturas de este dispositivo al historial en línea? Las facturas existentes permanecerán.")))
-      cloud.importLocal(cloud.importable());
+    if (cloud.localPending) { cloud.retry(); return; }
+    const count=cloud.importable().length;
+    if (!count) return;
+    if (confirm(tr("Publish "+count+" previous invoices? Anyone on the Internet will be able to see their details. The private originals will remain.",
+          "¿Publicar "+count+" facturas anteriores? Cualquier persona en Internet podrá consultar sus datos. Los originales privados se conservarán.")))
+      cloud.importLocal();
   };
   window.addEventListener("message",(event)=>{
     if(event.origin!==location.origin || event.source!==window.parent || !event.data)return;
