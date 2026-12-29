@@ -1085,6 +1085,30 @@ function buildPrintDocument(r,preparedName="",preparedTitle="",printedOn=new Dat
   ];
   const staff=r.preparedName||preparedName,job=r.preparedTitle||preparedTitle;
   const contact=r.billingContact||"",instructions=r.paymentInstructions||"";
+  const compactPrintCSS=prefix=>`
+${prefix} body{background:white;margin:0;font-size:11px;line-height:1.32}
+${prefix} .sheet{width:190mm;max-width:none;margin:0 auto;padding:0;box-shadow:none}
+${prefix} .header{padding-top:12px;padding-bottom:11px;gap:16px;flex-wrap:nowrap}
+${prefix} .wordmark{font-size:32px}
+${prefix} .doc-meta{text-align:right;max-width:58%;width:auto}
+${prefix} h1{font-size:21px;margin-bottom:5px}
+${prefix} .state{margin-bottom:5px;padding:3px 8px}
+${prefix} section{margin-top:11px}
+${prefix} h2{margin-bottom:6px}
+${prefix} .stay-grid{grid-template-columns:1.45fr .55fr 1fr 1fr .52fr;gap:10px;padding:5px 0}
+${prefix} .meters{grid-template-columns:repeat(4,minmax(0,1fr))}
+${prefix} .meters .field{padding:8px 9px;border-bottom:0;border-right:1px solid var(--line)}
+${prefix} .meters .field:last-child{border-right:0}
+${prefix} .meters .field strong{font-size:13px}
+${prefix} thead th{padding:5px 8px}
+${prefix} tbody th,${prefix} tbody td{padding:4px 8px}
+${prefix} .total{padding:10px 13px}
+${prefix} .total-value{font-size:25px;margin-top:4px}
+${prefix} .exchange{margin-top:5px}
+${prefix} .payment-staff{grid-template-columns:1fr 1fr;margin-top:10px;gap:13px}
+${prefix} .payment-staff section{margin:0}
+${prefix} footer{margin-top:10px;padding-top:7px}
+`;
   return `<!DOCTYPE html>
 <html lang="${es?"es":"en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(title)} — Monte Carlo</title><style>
 *{box-sizing:border-box}
@@ -1126,9 +1150,17 @@ tbody th{font-weight:normal;text-align:left}tbody td:nth-child(2){color:var(--mu
 .payment-staff .field{padding-top:4px}.payment-staff .field strong{font-size:11.5px}
 .note{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45;color:var(--muted);font-size:10.5px;margin:5px 0 0}
 footer{border-top:1px solid var(--gold);margin-top:16px;padding-top:9px;color:var(--muted);font-size:10px;display:flex;justify-content:space-between;gap:14px;break-inside:avoid}footer span:last-child{text-align:right}
-@page{margin:11mm}
-@media print{*{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{background:white;font-size:11px}.sheet{margin:0;padding:0;box-shadow:none;max-width:none}.header{padding-top:13px;padding-bottom:14px}section{margin-top:13px}footer{margin-top:12px}tr{break-inside:avoid}}
 @media screen and (max-width:600px){.sheet{margin:0;padding:19px}.header{gap:13px;flex-wrap:wrap}.doc-meta{text-align:left;max-width:100%;width:100%}.stay-grid{grid-template-columns:1fr 1fr}.meters{grid-template-columns:1fr 1fr}.meters .field:nth-child(2){border-right:none}.meters .field:nth-child(-n+2){border-bottom:1px solid var(--line)}.payment-staff{grid-template-columns:1fr}.total{padding:11px}.total-value{font-size:21px}}
+/* Both Letter and A4 can contain the 190 × 250 mm fitted document. */
+@page{size:letter portrait;margin:8mm}
+@media print{
+ *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ ${compactPrintCSS("html")}
+ html .sheet{zoom:var(--invoice-print-scale,1);break-inside:avoid}
+ tr{break-inside:avoid}
+}
+${compactPrintCSS("html.fit-measure")}
+html.fit-measure .sheet{zoom:1!important;break-inside:auto}
 </style></head><body><main class="sheet">
 <header class="header"><div class="brand"><div class="wordmark">Monte Carlo</div><div class="brand-sub">${t("Condominiums","Condominios")}</div></div>
 <div class="doc-meta"><h1>${e(title)}</h1><div class="state ${paid?"paid":""}">${e(status)}</div><div class="ref">${t("Reference","Referencia")}: <b>${e(invoiceReference(r))}</b></div><div class="ref">${t("Issue date","Fecha de emisión")}: ${e(stampDate(r.date))}</div></div></header>
@@ -1150,6 +1182,25 @@ ${rows.map(([name,basis,amount])=>'<tr><th scope="row">'+e(name)+'</th><td>'+e(b
 <footer><span>${t("Monte Carlo Condominiums · Jacó, Costa Rica","Condominios Monte Carlo · Jacó, Costa Rica")}${isReservationEstimate(r)?'<span class="note" style="display:block">'+t("Electricity charge estimate for this stay.","Estimación de electricidad de la estadía.")+'</span>':""}</span><span>${t("Printed on","Impreso el")} ${e(stampDate(printedOn))}</span></footer>
 </main></body></html>`;
 }
+// Fit to the smaller printable area common to Letter and A4, without hiding any fields.
+function invoicePrintScale(heightPx){
+  const maxPx=250*96/25.4;
+  return Number.isFinite(heightPx)&&heightPx>0?Math.min(1,Math.floor(maxPx/heightPx*1000)/1000):1;
+}
+function fitInvoiceToOnePage(doc){
+  const root=doc.documentElement, sheet=doc.querySelector(".sheet");
+  if(!sheet)return 1;
+  let scale=1;
+  root.classList.add("fit-measure");
+  try{
+    const height=Math.max(sheet.getBoundingClientRect().height,sheet.scrollHeight);
+    scale=invoicePrintScale(height);
+  }finally{
+    root.classList.remove("fit-measure");
+  }
+  root.style.setProperty("--invoice-print-scale",String(scale));
+  return scale;
+}
 function generatePrint(r,preparedName,preparedTitle){
   const latest=getHistory().find(h=>String(h.id)===String(r.id));
   if(latest)r=latest;
@@ -1158,7 +1209,10 @@ function generatePrint(r,preparedName,preparedTitle){
   const win=window.open("","_blank");
   if(!win){alert(invoiceText("Allow pop-ups to print this document.","Permití las ventanas emergentes para imprimir el documento."));return}
   win.document.open();win.document.write(h);win.document.close();
-  setTimeout(()=>{if(!win.closed){win.focus();win.print()}},350);
+  // Re-measure for the initial print and any later reprint of this popup.
+  const fit=()=>fitInvoiceToOnePage(win.document);
+  win.addEventListener("beforeprint",fit);
+  setTimeout(()=>{if(!win.closed){fit();win.focus();win.print()}},350);
 }
 // END PROFESSIONAL INVOICE PRINT
 var deferredPrompt;
