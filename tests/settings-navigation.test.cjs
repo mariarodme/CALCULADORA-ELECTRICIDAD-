@@ -8,12 +8,15 @@ assert.ok(nav.includes("showPage('settings',this)"));
 const settings=between('id="page-settings"','<footer>');
 const overview=between('id="page-overview"','id="page-calculator"');
 const history=between('id="page-history"','id="page-settings"');
-for(const id of ['historyStorage','electricLogin','electricLogout','electricImport','adminOperator','downloadBackup','downloadVersions','billingContact','paymentInstructions']){
+for(const id of ['historyStorage','electricLogin','electricLogout','electricImport','adminOperator','downloadBackup','downloadVersions']){
   assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
   assert.ok(settings.includes('id="'+id+'"'),id);
   assert.ok(!history.includes('id="'+id+'"'),id);
   assert.ok(!overview.includes('id="'+id+'"'),id);
 }
+for(const id of ['invoiceSettingsTitle','billingContact','paymentInstructions'])assert.ok(!settings.includes('id="'+id+'"'),id);
+assert.ok(!features.includes('mc_electricity_invoice_settings'));
+assert.ok(!html.includes('mc_electricity_invoice_settings'));
 assert.ok(!features.includes('historySettingsPanel'));
 assert.ok(!features.includes('historySettingsToggle'));
 assert.ok(overview.includes('id="monthlyClosePanel"'));

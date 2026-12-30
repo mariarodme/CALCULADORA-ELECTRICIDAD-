@@ -10,7 +10,9 @@ const r={id:"example-estimate26",clientName:"Example Guest",unitNumber:"04",chec
 const print=(record)=>ctx.buildPrintDocument(record,"","",new Date("2026-12-28T16:00:00Z"));
 const countRows=s=>(s.match(/<tr><th scope="row">/g)||[]).length;
 const normalize=s=>s.replace(/\s/g,"");
+ctx.localStorage={getItem:()=>JSON.stringify({contact:"OBSOLETE-CONTACT",instructions:"OBSOLETE-INSTRUCTIONS"})};
 let html=print(r);
+assert.ok(!html.includes("OBSOLETE-CONTACT"));assert.ok(!html.includes("OBSOLETE-INSTRUCTIONS"));
 assert.ok(html.includes('alt="Monte Carlo Luxury Condominiums"'));
 assert.ok(html.includes('src="data:image/webp;base64,'+fs.readFileSync(__dirname+"/../monte-carlo-logo.webp").toString("base64")+'"'));
 assert.ok(html.includes('width="820" height="308"'));

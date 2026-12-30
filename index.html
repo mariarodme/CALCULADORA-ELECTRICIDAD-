@@ -649,7 +649,7 @@ main{padding:36px 0 70px}
 @media(max-width:560px){.wrap{width:calc(100% - 30px)}.nav{grid-template-columns:1fr;align-items:center;gap:8px;padding:12px 0}.brand{font-size:25px!important;min-width:0!important;text-align:center}.tabs{flex-direction:row;justify-content:center;gap:9px}.tabs .tab-btn{font-size:11px;padding:8px 3px}.language-control select{max-width:100px;font-size:11px;padding:7px 6px}.hero{height:230px}.hero-copy{left:18px;right:18px}.hero-copy h1{font-size:38px!important}.hero-copy small{font-size:11px}.hero-copy .sub{font-size:11px}main{padding:25px 0 55px}.section-intro h2{font-size:30px}.fields,.fields.three{grid-template-columns:1fr;gap:15px}.actions{flex-direction:column-reverse}.actions button{width:100%}.result-rows{grid-template-columns:repeat(2,minmax(0,1fr))}.result-row:nth-child(n){border-right:1px solid var(--line)}.result-row:nth-child(2n){border-right:0}.result-actions{display:grid;grid-template-columns:1fr 1fr}.result-actions button{width:100%;padding:10px}.history-item-details{grid-template-columns:repeat(2,1fr)}.history-actions{display:grid;grid-template-columns:1fr 1fr}.history-actions button{width:100%}.footer-inner{grid-template-columns:1fr 1fr}.footer-brand,.footer-copy{grid-column:1/-1}}
 @media(max-width:380px){.nav{grid-template-columns:1fr}.brand{text-align:center}.tabs{justify-content:center}.result-rows{grid-template-columns:1fr}.result-row:nth-child(n){border-right:0}}
 </style>
-<link rel="stylesheet" href="electricity-features.css?v=20261230-compact-invoices-1">
+<link rel="stylesheet" href="electricity-features.css?v=20261230-simple-settings-1">
 <style>
 html.embedded header{position:static;box-shadow:none;border-bottom:1px solid #e1e0d8}
 html.embedded header .brand,html.embedded header .nav-links,html.embedded .hero,html.embedded footer,html.embedded .install-banner{display:none!important}
@@ -869,7 +869,6 @@ html.embedded .wrap{width:min(100% - 32px,1180px)}
 <main><div class="wrap">
   <div class="section-intro"><h2 id="settingsTitle">Settings</h2></div>
   <div class="settings-grid">
-    <div class="settings-stack">
     <section class="settings-card" aria-labelledby="cloudHeading">
       <h3 id="cloudHeading"></h3><p class="history-storage" id="historyStorage"></p><p id="electricCloudStatus" role="status" aria-live="polite"></p>
       <div class="cloud-buttons">
@@ -889,13 +888,6 @@ html.embedded .wrap{width:min(100% - 32px,1180px)}
       <button type="button" class="btn-secondary" id="downloadVersions" hidden></button>
     </div>
     </section>
-    </div>
-  <section class="settings-card invoice-settings" aria-labelledby="invoiceSettingsTitle"><h3 id="invoiceSettingsTitle">PDF invoice details</h3>
-    <div class="invoice-settings-grid">
-      <label><span id="billingContactLabel">Contacto de cobros</span><input type="text" id="billingContact" maxlength="120" autocomplete="off"></label>
-      <label class="full"><span id="paymentInstructionsLabel">Instrucciones de pago</span><textarea id="paymentInstructions" maxlength="400" rows="3"></textarea></label>
-    </div><p id="invoiceSettingsHint"></p>
-  </section>
   </div>
 </div></main>
 </div>
@@ -1153,8 +1145,8 @@ function buildPrintDocument(r,preparedName="",preparedTitle="",printedOn=new Dat
     [invoiceVatLabel(r),"",r.vatAmount]
   ];
   const staff=r.preparedName||preparedName,job=r.preparedTitle||preparedTitle;
-  let defaults={};try{defaults=JSON.parse(localStorage.getItem("mc_electricity_invoice_settings")||"{}")||{}}catch{}
-  const contact=r.billingContact||defaults.contact||"",instructions=r.paymentInstructions||defaults.instructions||"";
+  // Keep any historical invoice metadata already saved, without adding browser-level defaults.
+  const contact=r.billingContact||"",instructions=r.paymentInstructions||"";
   const summaryRows=money.entries.map(p=>'<tr><th scope="row">'+e(dateOnly(p.date))+'</th><td>'+e(invoicePaymentMethodLabel(p.method))+(p.reference?' · '+e(p.reference):'')+'</td><td>'+e(usd(p.cents/100))+'</td></tr>').join("");
   const ledger=money.entries.length?'<section><h2>'+t("Payments received","Abonos registrados")+'</h2><table class="payment-ledger"><thead><tr><th>'+t("Date","Fecha")+'</th><th>'+t("Method / reference","Método / referencia")+'</th><th>'+t("Amount USD","Importe USD")+'</th></tr></thead><tbody>'+summaryRows+'</tbody></table></section>':"";
   const paymentRef=r.paymentReference||"";
@@ -1532,7 +1524,7 @@ let preferred='es';try{preferred=localStorage.getItem('mc_electricity_lang')||'e
 setLanguage(preferred);
 </script>
 <script src="electricity-xlsx.js?v=20261230-admin-v2-1"></script>
-<script src="electricity-features.js?v=20261230-compact-invoices-1"></script>
+<script src="electricity-features.js?v=20261230-simple-settings-1"></script>
 <script src="electricity-config.js?v=20260928-2"></script>
 <script src="electricity-cloud.js?v=20261230-admin-v2-1"></script>
 <script>

@@ -59,7 +59,7 @@
 .electric-overview-card span:first-child{font-size:13px;color:#647066}
 .electric-overview-card strong{font:normal 38px Georgia,serif;margin:9px 0}
 .electric-overview-card span:last-child{font-size:11px;font-weight:700;color:#536d55;margin-top:auto}
-.electric-overview-panel,.invoice-settings{background:#fff;border:1px solid #dedfd5;border-radius:12px;padding:21px 23px;margin:16px 0}
+.electric-overview-panel{background:#fff;border:1px solid #dedfd5;border-radius:12px;padding:21px 23px;margin:16px 0}
 .electric-panel-head{display:flex;align-items:center;justify-content:space-between;gap:18px}
 .electric-panel-head h3{font:normal 25px Georgia,serif;margin:0 0 6px}
 .electric-panel-head p,.electric-overview-panel>p{margin:0;color:#667268;font-size:13px;line-height:1.5}
@@ -68,18 +68,12 @@
 .overview-task span{color:#657469;font-size:12px}
 .overview-empty{color:#697469;padding:14px 0;margin:0}
 #closeStatus{padding-top:15px!important;font-weight:700;color:#435f46!important}
-.invoice-settings summary{cursor:pointer;font:normal 22px Georgia,serif;color:#273d2d}
-.invoice-settings-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:20px}
-.invoice-settings-grid .full{grid-column:1/-1}
-.invoice-settings-grid label{display:grid;gap:7px;font-size:12px;font-weight:700;color:#4f6155}
-.invoice-settings-grid input,.invoice-settings-grid textarea{width:100%;border:1px solid #cbd1c8;border-radius:8px;background:#fff;padding:11px;color:#253c2c}
-#invoiceSettingsHint{font-size:12px;color:#657469;line-height:1.5}
 .invoice-badges{display:flex;gap:7px;margin-top:7px;flex-wrap:wrap}
 .invoice-badges span{border:1px solid #c7d3c4;border-radius:20px;padding:4px 8px;font-size:10px;letter-spacing:.06em;font-weight:700;color:#3e6043}
 .is-draft .invoice-badges span:first-child{color:#8a6334;border-color:#dbc8a8;background:#fff9ed}
 .is-closed .invoice-badges span:last-child{color:#67706a;border-color:#d4d7d1;background:#f4f5f1}
 @media(max-width:740px){.electric-overview-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.electric-panel-head{align-items:flex-start;flex-wrap:wrap}}
-@media(max-width:520px){.electric-overview-top{align-items:stretch;flex-direction:column}.electric-overview-top>*{width:100%}.electric-overview-cards{gap:9px}.electric-overview-card{min-height:115px;padding:14px}.electric-overview-card strong{font-size:32px}.electric-overview-panel,.invoice-settings{padding:17px}.overview-task{align-items:flex-start;flex-direction:column;gap:5px}}
+@media(max-width:520px){.electric-overview-top{align-items:stretch;flex-direction:column}.electric-overview-top>*{width:100%}.electric-overview-cards{gap:9px}.electric-overview-card{min-height:115px;padding:14px}.electric-overview-card strong{font-size:32px}.electric-overview-panel{padding:17px}.overview-task{align-items:flex-start;flex-direction:column;gap:5px}}
 
 /* Supplemental tools use the existing Monte Carlo palette and typography. */
 .staff-quick{margin-top:16px;display:flex;flex-direction:column;gap:8px}
@@ -200,10 +194,10 @@ html[data-theme="dark"] body{background:#19231f;color:#e8eee7}
 html[data-theme="dark"] header,html[data-theme="dark"] footer{background:#222e27;border-color:#435247;color:#e8eee7}
 html[data-theme="dark"] header .brand,html[data-theme="dark"] header .tab-btn{color:#dfe9dd}
 html[data-theme="dark"] header .tab-btn.active{color:#c3ddb9;border-bottom-color:#9abd8c}
-html[data-theme="dark"] :is(.card,.card:nth-child(n),.electric-overview-card,.electric-overview-panel,.invoice-settings,.history-item,.history-empty,.result-panel,.report-tools,.cloud-tools,.overview-task,.invoice-preview,.preview-actions){background:#25342b!important;color:#e8eee7;border-color:#435247!important}
-html[data-theme="dark"] :is(.section-intro h2,.card-head h3,.electric-panel-head h3,.invoice-settings summary,.unit-chart-title,.result-title h2,.history-item-name,.history-total-usd,.result-value,.preview-head h2,.overview-task strong){color:#e8eee7}
-html[data-theme="dark"] :is(.field label,.staff-quick>span,.info-box,.electric-panel-head p,.electric-overview-panel>p,.overview-empty,.history-storage,.history-item-date,.history-count,.history-tools label,.payment-controls label,.invoice-settings-grid label,.result-label,.preview-grid span,.invoice-details span,.chart-legend,.chart-key,.compare-bar>span,.trend-row strong,.trend-row>span,.unit-chart-label,.invoice-reference,#overviewSubtitle,#invoiceSettingsHint,.sim-note,.appliance-tools>p,.report-tools p,.cloud-tools p,.electric-overview-top label,.electric-overview-card span,.overview-task span){color:#c0cbbf!important}
-html[data-theme="dark"] :is(.field input,.history-tools input,.history-tools select,.payment-controls input,.payment-controls select,.electric-overview-top input,.invoice-settings-grid input,.invoice-settings-grid textarea,.language-control select,.theme-toggle,.staff-quick-buttons button,.preview-close,.btn-secondary){background:#1b2921;color:#e2ebe0;border-color:#55675a!important}
+html[data-theme="dark"] :is(.card,.card:nth-child(n),.electric-overview-card,.electric-overview-panel,.history-item,.history-empty,.result-panel,.report-tools,.cloud-tools,.overview-task,.invoice-preview,.preview-actions){background:#25342b!important;color:#e8eee7;border-color:#435247!important}
+html[data-theme="dark"] :is(.section-intro h2,.card-head h3,.electric-panel-head h3,.unit-chart-title,.result-title h2,.history-item-name,.history-total-usd,.result-value,.preview-head h2,.overview-task strong){color:#e8eee7}
+html[data-theme="dark"] :is(.field label,.staff-quick>span,.info-box,.electric-panel-head p,.electric-overview-panel>p,.overview-empty,.history-storage,.history-item-date,.history-count,.history-tools label,.payment-controls label,.result-label,.preview-grid span,.invoice-details span,.chart-legend,.chart-key,.compare-bar>span,.trend-row strong,.trend-row>span,.unit-chart-label,.invoice-reference,#overviewSubtitle,.sim-note,.appliance-tools>p,.report-tools p,.cloud-tools p,.electric-overview-top label,.electric-overview-card span,.overview-task span){color:#c0cbbf!important}
+html[data-theme="dark"] :is(.field input,.history-tools input,.history-tools select,.payment-controls input,.payment-controls select,.electric-overview-top input,.language-control select,.theme-toggle,.staff-quick-buttons button,.preview-close,.btn-secondary){background:#1b2921;color:#e2ebe0;border-color:#55675a!important}
 html[data-theme="dark"] .field input[readonly]{background:#303e33!important;color:#d4dfd2}
 html[data-theme="dark"] :is(.total-box,.electric-stat){background:#303f34;color:#e4eee2;border-color:#506253}
 html[data-theme="dark"] .total-box :is(.amount,.label),html[data-theme="dark"] .electric-stat strong{color:#e4eee2}
@@ -258,7 +252,6 @@ html[data-theme="dark"] .footer-copy,html[data-theme="dark"] .footer-col p,html[
 /* Dedicated settings: administrative controls stay out of the daily history. */
 #page-settings main{padding-top:34px}
 .settings-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
-.settings-stack{display:grid;gap:18px;min-width:0}
 .settings-card{min-width:0;margin:0;padding:23px;border:1px solid #dedfd5;border-radius:12px;background:#fff;color:var(--ink)}
 .settings-card h3{font:normal 23px/1.25 Georgia,serif;margin:0 0 10px}
 .settings-card p{font-size:13px;color:#657469;line-height:1.5;margin:7px 0}
@@ -269,7 +262,6 @@ html[data-theme="dark"] .footer-copy,html[data-theme="dark"] .footer-col p,html[
 .settings-card .history-backups{display:flex;gap:8px;flex-wrap:wrap;border-top:1px solid #dee2db;padding-top:16px;margin-top:18px}
 .settings-card .history-backups button[hidden],.history-access[hidden]{display:none!important}
 .settings-card .admin-account:empty{display:none}
-.settings-card .invoice-settings-grid{grid-template-columns:1fr;gap:18px}
 .history-access{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
 .admin-payment-grid .payment-operator{grid-column:1/-1}
 html[data-theme="dark"] .settings-card{background:#25342b;color:#e8eee7;border-color:#435247}

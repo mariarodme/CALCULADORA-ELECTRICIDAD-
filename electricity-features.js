@@ -474,19 +474,6 @@
   window.electricityRefreshUI = () => { localeUI(); renderHistory(); };
   const originalSetLanguage = setLanguage;
   setLanguage = function (lang) { originalSetLanguage(lang); window.electricityRefreshUI(); };
-  const settingsKey = "mc_electricity_invoice_settings";
-  function invoiceSettings() {
-    try { return JSON.parse(localStorage.getItem(settingsKey) || "{}") || {}; } catch { return {}; }
-  }
-  function saveInvoiceSettings() {
-    localStorage.setItem(settingsKey,JSON.stringify({
-      contact:$("billingContact").value.trim(),
-      instructions:$("paymentInstructions").value.trim()
-    }));
-  }
-  for (const id of ["billingContact","paymentInstructions"]) $(id).addEventListener("change",saveInvoiceSettings);
-  $("billingContact").value = invoiceSettings().contact || "";
-  $("paymentInstructions").value = invoiceSettings().instructions || "";
   $("exchangeDate").value=localDate();
   $("overviewMonth").value = localDate().slice(0,7);
   $("overviewMonth").addEventListener("change",renderOverview);
@@ -582,8 +569,6 @@
       status: previous?.status || "pending", paidAt: previous?.paidAt || "",
       ...(invoicePaymentMethodValid(previous?.paymentMethod)?{paymentMethod:previous.paymentMethod}:{}),
       workflow: previous?.workflow || "issued",
-      paymentInstructions: previous?.paymentInstructions ?? invoiceSettings().instructions ?? "",
-      billingContact: previous?.billingContact ?? invoiceSettings().contact ?? "",
       date: previous?.date || new Date().toISOString(), updatedAt: new Date().toISOString(),
     };
   }
@@ -778,11 +763,6 @@
     $("overviewTasksHint").textContent=tr("Drafts and invoices awaiting payment.","Borradores y facturas pendientes de pago.");
     $("overviewHistory").textContent=tr("View history","Ver historial");
     $("closeTitle").textContent=tr("Monthly close","Cierre mensual");
-    $("invoiceSettingsTitle").textContent=tr("PDF invoice details","Datos del comprobante PDF");
-    $("billingContactLabel").textContent=tr("Billing contact","Contacto de cobros");
-    $("paymentInstructionsLabel").textContent=tr("Payment instructions","Instrucciones de pago");
-    $("invoiceSettingsHint").textContent=tr("Contact and payment instructions are saved in this browser and used when printing.",
-      "El contacto y las instrucciones se guardan en este navegador y se usan al imprimir.");
     const items=[
       [tr("Drafts","Borradores"),draft.length,"draft"],
       [tr("Pending","Pendientes"),pending.length,"pending"],
