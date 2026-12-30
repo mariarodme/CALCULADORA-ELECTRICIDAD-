@@ -24,6 +24,7 @@
   }
   let editingId = null;
   let activeRecord = null;
+  let expandedHistoryId = null;
   let previewRecord = null, previewBaseVersion="";
   const paymentDrafts=new Map();
   const originalClearForm = clearForm;
@@ -658,7 +659,7 @@
     syncRateFields();
     if (asDraft) {
       $("resultPanel").classList.remove("visible");
-      $("historyMonth").value=monthOf(item);$("historyStatus").value="draft";
+      $("historyMonth").value=monthOf(item);$("historyStatus").value="draft";$("historySearch").value="";expandedHistoryId=String(item.id);
       showPage("history",document.querySelector('.tab-btn[onclick*="history"]'));
       renderHistory();
     } else {
@@ -811,8 +812,8 @@
       const meta=document.createElement("span");meta.textContent=(item.workflow==="draft"?tr("Draft","Borrador"):item.status==="sent"?tr("Sent","Enviado"):tr("Pending","Pendiente"))+" · $"+invoicePaymentSummary(item).balanceUSD.toFixed(2);
       button.append(title,meta);button.onclick=()=>{
         $("historyMonth").value=month;$("historyStatus").value="";
-        showPage("history",document.querySelector('.tab-btn[onclick*="history"]'));renderHistory();
-        $("historySearch").value=item.unitNumber||item.clientName||"";renderHistory();
+        $("historySearch").value=item.unitNumber||item.clientName||"";expandedHistoryId=String(item.id);
+        showPage("history",document.querySelector('.tab-btn[onclick*="history"]'));
       };tasks.append(button);
     }
     const closed=isClosed(month);
@@ -855,46 +856,8 @@
     }));
     window.parent.postMessage({type:"monte-carlo-electricity-records",records},location.origin);
   }
-  renderHistory = function () {
-    const all = getHistory();
-    publishForUnified();
-    const search = $("historySearch").value.trim().toLocaleLowerCase();
-    const month = $("historyMonth").value;
-    const status = $("historyStatus").value;
-    const filtered = all.filter((r) =>
-      (!search || invoiceReferenceMatches(r,search)) &&
-      (!month || (r.checkOut || r.checkIn || "").startsWith(month)) &&
-      (!status || paymentStage(r)===status || status==="pending"&&paymentStage(r)==="partial"));
-    $("historyCount").textContent = tr(`${filtered.length} of ${all.length} invoices`, `${filtered.length} de ${all.length} facturas`);
-    const list = $("historyList");
-    list.replaceChildren();
-    if (!filtered.length) {
-      const p = document.createElement("div"); p.className = "history-empty";
-      p.textContent = window.electricCloud?.requiresLogin ? tr("Sign in from Settings to view invoices.","Ingresá desde Configuración para ver las facturas.") : all.length ? tr("No invoices match these filters.", "No hay facturas con esos filtros.")
-        : tr("No invoices saved yet. Calculate a bill to see it here.", "Todavía no hay facturas. Calculá un cobro para verlo aquí.");
-      list.append(p); return;
-    }
-    filtered.forEach((r) => {
-      const article = document.createElement("article"); article.className = "history-item";
-      article.dataset.invoiceId=String(r.id);
-      if (r.workflow === "draft") article.classList.add("is-draft");
-      if (isClosed(monthOf(r))) article.classList.add("is-closed");
-      const head = document.createElement("div"); head.className = "history-item-header";
-      const identity = document.createElement("div");
-      const name = document.createElement("div"); name.className = "history-item-name";
-      name.textContent = `${r.clientName || "—"} · #${r.unitNumber || "—"}`;
-      const date = document.createElement("div"); date.className = "history-item-date";
-      date.textContent = tr("Stay", "Estadía") + ": " + formatDate(r.checkIn) + " – " + formatDate(r.checkOut);
-      const reference=document.createElement("div");reference.className="invoice-reference";reference.textContent=invoiceShortReference(r);reference.title=invoiceReference(r);
-      identity.append(name,date,reference);
-      const badges=document.createElement("div");badges.className="invoice-badges";
-      const stage=document.createElement("span");stage.className="payment-badge";stage.dataset.stage=paymentStage(r);stage.textContent=paymentLabel(paymentStage(r));
-      badges.append(stage);
-      if (isClosed(monthOf(r))) { const lock=document.createElement("span");lock.textContent=tr("MONTH CLOSED","MES CERRADO");badges.append(lock); }
-      identity.append(badges);
-      const amount = document.createElement("strong"); amount.className = "history-total-usd";
-      amount.textContent = "$" + Number(r.totalUSD || 0).toFixed(2);
-      head.append(identity, amount);
+  // Build the full controls only when a row is expanded. Closed rows stay compact.
+  function buildHistoryInvoiceDetails(r,panel) {
       const details = document.createElement("div"); details.className = "invoice-details";
       details.append(
         previewRow(tr("Consumption", "Consumo"), Number(r.consumption || 0).toFixed(2) + " kWh"),
@@ -978,10 +941,81 @@
         if (r.workflow === "draft") button(tr("Issue invoice","Emitir factura"),"btn-primary",()=>issueDraft(r.id));
       }
       button(tr("Duplicate","Duplicar"),"btn-secondary",()=>duplicateRecord(r.id));
-      if (r.workflow !== "draft") button(tr("Print / PDF","Imprimir / PDF"),"btn-primary",()=>generatePrint(r,r.preparedName||"",r.preparedTitle||""));
       if (editable&&!money.receivedCents) button(tr("Delete","Eliminar"),"btn-danger",()=>deleteHistoryItem(r.id));
-      article.append(head,details,payment,actions); list.append(article);
+
+    panel.append(details,payment,actions);
+  }
+  function setExpandedHistory(id) {
+    expandedHistoryId=id==null?null:String(id);
+    const records=expandedHistoryId===null?[]:getHistory();
+    $("historyList").querySelectorAll(".history-item").forEach(article=>{
+      const open=article.dataset.invoiceId===expandedHistoryId;
+      const toggle=article.querySelector(".history-disclosure"),panel=article.querySelector(".history-detail-panel");
+      toggle.setAttribute("aria-expanded",String(open));
+      article.classList.toggle("is-expanded",open);
+      panel.hidden=!open;
+      if(open&&!panel.childElementCount){
+        const record=records.find(r=>String(r.id)===expandedHistoryId);
+        if(record)buildHistoryInvoiceDetails(record,panel);
+      }else if(!open&&panel.childElementCount)panel.replaceChildren();
     });
+  }
+  renderHistory = function () {
+    const all = getHistory();
+    publishForUnified();
+    const search = $("historySearch").value.trim().toLocaleLowerCase();
+    const month = $("historyMonth").value;
+    const status = $("historyStatus").value;
+    const filtered = all.filter((r) =>
+      (!search || invoiceReferenceMatches(r,search)) &&
+      (!month || (r.checkOut || r.checkIn || "").startsWith(month)) &&
+      (!status || paymentStage(r)===status || status==="pending"&&paymentStage(r)==="partial"));
+    $("historyCount").textContent = tr(`${filtered.length} of ${all.length} invoices`, `${filtered.length} de ${all.length} facturas`);
+    const list = $("historyList");
+    list.replaceChildren();
+    if(expandedHistoryId!==null&&!filtered.some(r=>String(r.id)===expandedHistoryId))expandedHistoryId=null;
+    if (!filtered.length) {
+      const p = document.createElement("div"); p.className = "history-empty";
+      p.textContent = window.electricCloud?.requiresLogin ? tr("Sign in from Settings to view invoices.","Ingresá desde Configuración para ver las facturas.") : all.length ? tr("No invoices match these filters.", "No hay facturas con esos filtros.")
+        : tr("No invoices saved yet. Calculate a bill to see it here.", "Todavía no hay facturas. Calculá un cobro para verlo aquí.");
+      list.append(p); return;
+    }
+
+    filtered.forEach((r,index) => {
+      const article=document.createElement("article");article.className="history-item history-compact";
+      const id=String(r.id);article.dataset.invoiceId=id;
+      if(r.workflow==="draft")article.classList.add("is-draft");
+      if(isClosed(monthOf(r)))article.classList.add("is-closed");
+      const row=document.createElement("div");row.className="history-compact-row";
+      const head=document.createElement("button");head.type="button";head.className="history-disclosure";
+      const panel=document.createElement("div");panel.className="history-detail-panel";panel.id="history-detail-"+index;panel.hidden=true;
+      head.setAttribute("aria-controls",panel.id);head.setAttribute("aria-expanded","false");
+      const chevron=document.createElement("span");chevron.className="history-chevron";chevron.setAttribute("aria-hidden","true");
+      const identity=document.createElement("span");identity.className="history-identity";
+      const name=document.createElement("span");name.className="history-item-name";
+      name.textContent=(r.clientName||"—")+" · #"+(r.unitNumber||"—");
+      const meta=document.createElement("span");meta.className="history-compact-meta";
+      const date=document.createElement("span");date.className="history-item-date";
+      date.textContent=tr("Stay","Estadía")+": "+formatDate(r.checkIn)+" – "+formatDate(r.checkOut);
+      const reference=document.createElement("span");reference.className="invoice-reference";reference.textContent=invoiceShortReference(r);reference.title=invoiceReference(r);
+      meta.append(date,reference);identity.append(name,meta);
+      const badges=document.createElement("span");badges.className="invoice-badges";
+      const stage=document.createElement("span");stage.className="payment-badge";stage.dataset.stage=paymentStage(r);stage.textContent=paymentLabel(paymentStage(r));badges.append(stage);
+      if(isClosed(monthOf(r))){const lock=document.createElement("span");lock.textContent=tr("MONTH CLOSED","MES CERRADO");badges.append(lock);}
+      const amount=document.createElement("strong");amount.className="history-total-usd";amount.textContent="$"+Number(r.totalUSD||0).toFixed(2);
+      head.append(chevron,identity,badges,amount);
+      head.onclick=()=>setExpandedHistory(expandedHistoryId===id?null:id);
+      row.append(head);
+      if(r.workflow!=="draft"){
+        const print=document.createElement("button");print.type="button";print.className="btn-primary history-print";
+        print.textContent=tr("Print / PDF","Imprimir / PDF");
+        print.setAttribute("aria-label",print.textContent+" · "+name.textContent);
+        print.onclick=()=>generatePrint(r,r.preparedName||"",r.preparedTitle||"");
+        row.append(print);
+      }
+      article.append(row,panel);list.append(article);
+    });
+    setExpandedHistory(expandedHistoryId);
   };
   ["historySearch","historyMonth","historyStatus"].forEach((id) => $(id).addEventListener("input",renderHistory));
   $("downloadMonthly").onclick = () => {
@@ -1024,8 +1058,8 @@
     $("historyMonth").value=target ? String(target.checkOut||target.checkIn||"").slice(0,7) : (event.data.month||"");
     $("historySearch").value=target ? (target.clientName||target.unitNumber||"") : (event.data.search||"");
     $("historyStatus").value="";
+    expandedHistoryId=target?String(target.id):null;
     showPage("history",document.querySelector('.tab-btn[onclick*="history"]'));
-    renderHistory();
     if(target) requestAnimationFrame(()=>document.querySelectorAll(".history-item").forEach((item)=>{
       if(item.dataset.invoiceId===String(target.id))item.scrollIntoView({block:"center",behavior:"smooth"});
     }));

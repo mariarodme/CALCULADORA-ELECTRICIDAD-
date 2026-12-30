@@ -278,3 +278,39 @@ html[data-theme="dark"] .settings-card .history-backups{border-top-color:#435247
 html[data-theme="dark"] .settings-card #adminOperator{background:#1b2921;color:#e2ebe0;border-color:#55675a}
 @media(max-width:800px){.settings-grid{grid-template-columns:1fr}.settings-card{padding:18px}}
 @media(max-width:450px){header .nav .tabs{gap:7px 10px}.settings-card .history-backups button{flex:1 1 100%}.settings-card .cloud-buttons button{width:100%}}
+
+/* Compact invoice accordion: quick printing stays available even when closed. */
+#historyList .history-compact{padding:0;margin:8px 0;border-radius:9px;overflow:hidden}
+.history-compact-row{display:flex;align-items:center;gap:16px;padding:10px 14px 10px 12px}
+.history-disclosure{display:grid;grid-template-columns:18px minmax(0,1fr) minmax(90px,max-content) minmax(100px,max-content);align-items:center;gap:14px;flex:1;min-width:0;padding:6px 7px;border:0;border-radius:6px;background:transparent;text-align:left;color:inherit;font:inherit}
+.history-disclosure:hover{background:#f4f6f1}
+.history-disclosure:focus-visible,.history-print:focus-visible{outline:2px solid #806339;outline-offset:2px}
+.history-chevron{width:9px;height:9px;border-right:2px solid #5a6c5b;border-bottom:2px solid #5a6c5b;transform:rotate(-45deg);justify-self:center;transition:transform .15s}
+.history-disclosure[aria-expanded="true"] .history-chevron{transform:rotate(45deg)}
+.history-identity{min-width:0;display:grid;gap:3px}
+.history-disclosure .history-item-name{display:block;font-size:clamp(18px,1.8vw,22px);line-height:1.22;overflow-wrap:anywhere}
+.history-compact-meta{display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;min-width:0}
+.history-compact-meta .history-item-date,.history-compact-meta .invoice-reference{display:block;margin:0;font-size:11px;line-height:1.45;overflow-wrap:anywhere}
+.history-disclosure .invoice-badges{margin:0;justify-content:flex-start;gap:4px}
+.history-disclosure .invoice-badges span{white-space:nowrap}
+.history-disclosure .history-total-usd{font-size:23px;line-height:1.25;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.history-print{flex:0 0 auto;min-height:40px;padding:9px 13px;font-size:11px;white-space:nowrap}
+.history-detail-panel{border-top:1px solid #dedfd6;padding:1px 20px 18px}
+.history-detail-panel[hidden]{display:none!important}
+.history-detail-panel .invoice-details{border-top:0;margin-top:8px}
+.history-detail-panel .payment-controls:empty,.history-detail-panel .history-actions:empty{display:none}
+#historyList .history-compact.is-expanded{border-color:#a6b2a2}
+html[data-theme="dark"] .history-disclosure:hover{background:#314438}
+html[data-theme="dark"] .history-chevron{border-color:#bbcab9}
+html[data-theme="dark"] .history-detail-panel{border-color:#506253}
+@media(max-width:760px){
+ .history-compact-row{display:grid;gap:7px;padding:9px 12px}
+ .history-disclosure{grid-template-columns:18px minmax(0,1fr) auto;grid-template-areas:"chevron identity identity" ". status amount";gap:7px 11px;padding:5px 2px}
+ .history-chevron{grid-area:chevron;align-self:start;margin-top:7px}
+ .history-identity{grid-area:identity}
+ .history-disclosure .invoice-badges{grid-area:status}
+ .history-disclosure .history-total-usd{grid-area:amount;font-size:20px}
+ .history-print{justify-self:end}
+ .history-detail-panel{padding:0 13px 14px}
+}
+@media(prefers-reduced-motion:reduce){.history-chevron{transition:none}}
