@@ -1,4 +1,4 @@
-const CACHE_NAME = "mc-electricity-v17-compact-history";
+const CACHE_NAME = "mc-electricity-v18-official-print-logo";
 const BASE = "/CALCULADORA-ELECTRICIDAD-";
 const ASSETS = [BASE + "/", BASE + "/index.html", BASE + "/manifest.json",
   BASE + "/electricity-icon.svg", BASE + "/monte_carlo_hero.png",
