@@ -238,7 +238,6 @@ html[data-theme="dark"] .footer-copy,html[data-theme="dark"] .footer-col p,html[
 #administrationControls label,.admin-payment-grid label{display:grid;gap:6px;min-width:0}
 #administrationControls select,.admin-payment-grid input,.admin-payment-grid select{display:block;width:100%;min-height:43px;border:1px solid #cbcfca;border-radius:7px;background:var(--surface,#fff);color:inherit;padding:9px 11px;font:inherit}
 #administrationControls label{min-width:190px;font-size:12px;font-weight:600}
-.admin-account{font-size:11px;overflow-wrap:anywhere}
 #paymentDialog{width:min(610px,calc(100% - 24px));max-height:92vh;overflow:auto}
 .admin-payment-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px;margin:18px 0}
 .admin-payment-grid label span{font-size:12px;font-weight:600}
@@ -251,7 +250,7 @@ html[data-theme="dark"] .footer-copy,html[data-theme="dark"] .footer-col p,html[
 
 /* Dedicated settings: administrative controls stay out of the daily history. */
 #page-settings main{padding-top:34px}
-.settings-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
+.settings-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;align-items:stretch}
 .settings-card{min-width:0;margin:0;padding:23px;border:1px solid #dedfd5;border-radius:12px;background:#fff;color:var(--ink)}
 .settings-card h3{font:normal 23px/1.25 Georgia,serif;margin:0 0 10px}
 .settings-card p{font-size:13px;color:#657469;line-height:1.5;margin:7px 0}
@@ -259,16 +258,25 @@ html[data-theme="dark"] .footer-copy,html[data-theme="dark"] .footer-col p,html[
 .settings-card .cloud-buttons{justify-content:flex-start;margin-top:18px}
 .settings-card #administrationControls{display:grid;gap:16px;margin:0}
 .settings-card #administrationControls label{max-width:100%;min-width:0}
-.settings-card .history-backups{display:flex;gap:8px;flex-wrap:wrap;border-top:1px solid #dee2db;padding-top:16px;margin-top:18px}
-.settings-card .history-backups button[hidden],.history-access[hidden]{display:none!important}
-.settings-card .admin-account:empty{display:none}
+.settings-card .history-backups{display:flex;flex-direction:column;align-items:flex-start;gap:10px;margin-top:18px}
+.settings-card .history-backups button[hidden],.settings-card [hidden],.history-access[hidden]{display:none!important}
+.settings-card .backup-versions{border-top:1px solid #dee2db;width:100%;padding-top:12px}
+.settings-card .backup-versions p{margin:0 0 10px}
+.settings-card .settings-session{font-weight:700;color:#405844;margin:0 0 12px;overflow-wrap:anywhere}
+.settings-card #historyStorage{padding-top:10px;border-top:1px solid #dee2db;margin-top:12px}
+.settings-card #electricCloudStatus{padding:9px 11px;border:1px solid #e0d3be;border-radius:7px;background:#fcf8ef;color:#74592e}
+.settings-card #downloadBackup:disabled{opacity:.5;cursor:not-allowed}
+.settings-card #backupAvailability,.settings-card #adminAvailability{font-size:12px;margin:0}
+.settings-card button{max-width:100%;white-space:normal}
+
 .history-access{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
 .admin-payment-grid .payment-operator{grid-column:1/-1}
 html[data-theme="dark"] .settings-card{background:#25342b;color:#e8eee7;border-color:#435247}
 html[data-theme="dark"] .settings-card p{color:#c0cbbf!important}
-html[data-theme="dark"] .settings-card .history-backups{border-top-color:#435247}
+html[data-theme="dark"] .settings-card :is(.backup-versions,#historyStorage){border-top-color:#435247}
+html[data-theme="dark"] .settings-card #electricCloudStatus{background:#493b27;border-color:#9f8250;color:#ffe1ad!important}
 html[data-theme="dark"] .settings-card #adminOperator{background:#1b2921;color:#e2ebe0;border-color:#55675a}
-@media(max-width:800px){.settings-grid{grid-template-columns:1fr}.settings-card{padding:18px}}
+@media(max-width:900px){.settings-grid{grid-template-columns:1fr}.settings-card{padding:20px}}
 @media(max-width:450px){header .nav .tabs{gap:7px 10px}.settings-card .history-backups button{flex:1 1 100%}.settings-card .cloud-buttons button{width:100%}}
 
 /* Compact invoice accordion: quick printing stays available even when closed. */

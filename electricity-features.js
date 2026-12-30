@@ -168,18 +168,26 @@
     const c=window.electricCloud;
     $("administrationControls").hidden=false;
     $("payOperatorLabel").textContent=tr("Recorded by","Registrado por");
-    $("adminHeading").textContent=tr("Administration","Control administrativo");
-    $("adminOperatorLabel").textContent=tr("Staff member recording changes","Quién registra los cambios");
+    $("adminHeading").textContent=tr("Responsible staff member","Colaborador responsable");
+    $("adminOperatorLabel").textContent=tr("Select your name","Seleccioná tu nombre");
     const select=$("adminOperator");const value=select.value||localStorage.getItem("mc_electricity_operator")||"";
     const names=staffNames();
     select.replaceChildren(new Option(tr("Select staff member","Seleccioná colaborador"),""),...names.map(n=>new Option(n,n)));
     select.value=names.includes(value)?value:"";
-    $("adminHint").textContent=c?.schemaV2?tr("Payments, references and automatic recovery copies are enabled.","Abonos, referencias y respaldos automáticos habilitados."):tr("Advanced payments and cloud backups require the new Firebase rules.","Los abonos y respaldos en la nube requieren las nuevas reglas de Firebase.");
-    $("adminAccount").textContent=c?.uid&&!c?.anonymous?tr("Account UID: ","UID de la cuenta: ")+c.uid:"";
-    $("downloadBackup").hidden=!c?.historyReady;
-    $("downloadVersions").hidden=!c?.schemaV2||!c?.admin;
-    $("downloadBackup").textContent=tr("Download backup","Descargar respaldo");
-    $("downloadVersions").textContent=tr("Download change history","Descargar versiones");
+    $("adminHint").textContent=tr("Choose who is using this computer. Your name is suggested when recording payments and changes. This does not grant access permissions.","Elegí quién utiliza esta computadora. Tu nombre se usará como sugerencia al registrar pagos y cambios. No cambia los permisos de acceso.");
+    $("adminAvailability").hidden=!(c?.policyReady&&!c?.schemaV2);
+    $("adminAvailability").textContent=tr("Detailed partial payments are not available at the moment.","Por ahora no están disponibles los abonos detallados.");
+    $("backupHeading").textContent=tr("Backup copy","Copia de seguridad");
+    $("backupDescription").textContent=tr("Download a copy of the available invoice history as a JSON file. Keep it in a safe place; downloading does not change your invoices.","Descargá una copia del historial de facturas disponible en formato JSON. Guardá el archivo en un lugar seguro; la descarga no modifica las facturas.");
+    $("downloadBackup").disabled=!c?.historyReady;
+    $("backupAvailability").hidden=!!c?.historyReady;
+    $("backupAvailability").textContent=tr("Available once the invoice history has loaded.","Disponible cuando termine de cargar el historial.");
+    const versions=!!c?.schemaV2&&!!c?.admin;
+    $("backupVersions").hidden=!versions;
+    $("downloadVersions").hidden=!versions;
+    $("backupVersionsHint").textContent=tr("Administrators can also download the previous saved versions of invoices.","Los administradores también pueden descargar las versiones anteriores de las facturas.");
+    $("downloadBackup").textContent=tr("Download copy (JSON)","Descargar copia (JSON)");
+    $("downloadVersions").textContent=tr("Download change history","Descargar historial de cambios");
     $("previewDraft").hidden=c?.readyForSave===false;
     $("previewSave").hidden=c?.readyForSave===false;
     $("previewEstimate").hidden=c?.readyForSave!==false;
@@ -421,14 +429,13 @@
     $("reportHeading").textContent = tr("Monthly report", "Reporte mensual");
     $("reportHint").textContent = tr("Uses the month selected above. Download an Excel workbook.", "Usa el mes seleccionado arriba. Descargá el archivo de Excel.");
     $("downloadMonthly").textContent = tr("Download Excel", "Descargar Excel");
-    $("cloudHeading").textContent = tr("Public history", "Historial público");
     $("publicInvoiceNotice").textContent = tr("Public invoices: anyone can see the information you save, including names, dates and amounts. Enter only information you are authorized to publish.", "Facturas públicas: cualquier persona puede ver los datos que guardés, incluidos nombres, fechas y montos. Ingresá solo información que estés autorizada a publicar.");
     $("publicPreviewNotice").textContent = tr("Saving this invoice makes its billing details publicly visible.", "Al guardar, los datos de este cobro serán públicos.");
-    $("electricLogin").textContent = tr("Sign in with Google to recover old invoices", "Entrar con Google para recuperar facturas anteriores");
+    $("electricLogin").textContent = tr("Sign in with Google", "Iniciar sesión con Google");
     $("electricImport").textContent = window.electricCloud?.localPending
       ? tr("Sync pending changes", "Sincronizar cambios pendientes")
       : tr("Publish previous invoices", "Publicar facturas anteriores");
-    $("electricLogout").textContent = tr("Sign out", "Salir");
+    $("electricLogout").textContent = tr("Sign out of Google", "Cerrar sesión de Google");
     $("previewDraft").textContent = tr("Save draft", "Guardar borrador");
     localeTools();
     renderOverview();
@@ -442,10 +449,12 @@
     const privateMode=!!cloud?.privateMode;
     $("historyAccessRequired").hidden=!cloud?.requiresLogin;
     $("historyAccessMessage").textContent=tr("Sign in to access the staff history.","Ingresá para consultar el historial del personal.");
-    $("cloudHeading").textContent=privateMode?tr("Staff history","Historial del personal"):tr("Public history","Historial público");
+    $("cloudHeading").textContent=tr("Google account","Cuenta de Google");
+    $("accountSession").textContent=signed?tr("Signed in","Sesión iniciada")+(cloud.displayName?" · "+cloud.displayName:""):tr("Not signed in with Google","Sin sesión de Google");
+    $("accountPurpose").textContent=tr("Use your Google account to recover previous invoices or edit those linked to your account.","Usá tu cuenta de Google para recuperar facturas anteriores o modificar las que están vinculadas con tu cuenta.");
     $("publicInvoiceNotice").textContent=privateMode?tr("The calculator is public. Only authorized staff can save or view shared invoices.","La calculadora es pública. Solo el personal autorizado puede guardar o consultar cobros."):tr("Public invoices: anyone can see saved billing information.","Facturas públicas: cualquier persona puede consultar los datos guardados.");
     $("publicPreviewNotice").textContent=privateMode?tr("Saved invoices are available only to authorized staff.","Los cobros guardados solo están disponibles para el personal autorizado."):tr("Saving this invoice makes its billing details publicly visible.","Al guardar, los datos de este cobro serán públicos.");
-    $("electricLogin").textContent=privateMode?tr("Sign in with Google","Ingresar con Google"):tr("Sign in with Google to recover old invoices","Entrar con Google para recuperar facturas anteriores");
+    $("electricLogin").textContent=tr("Sign in with Google","Iniciar sesión con Google");
     updateAdminControls();
     const badge=$("headerCloudStatus");
     let state="connecting",label=tr("Connecting…","Conectando…");
@@ -453,12 +462,8 @@
     else if(cloud?.connected){state="connected";label="";}
     else if(cloud?.status){state="offline";label=tr("No connection","Sin conexión");}
     badge.hidden=state==="connected"||state==="connecting";
-    badge.dataset.state=state;badge.textContent=badge.hidden?"":label;badge.title=badge.hidden?"":(cloud?.status||label);
-    $("historyStorage").textContent = privateMode?tr("Only authorized personnel can access the history.","Solo el personal autorizado puede consultar el historial.") : cloud?.connected
-      ? tr("This history is public. Anyone can view invoices saved in Firebase.",
-          "Este historial es público. Cualquier persona puede consultar las facturas guardadas en Firebase.")
-      : tr("Public history is not connected. The displayed information may be out of date.",
-          "El historial público no está conectado. La información visible puede estar desactualizada.");
+    badge.dataset.state=state;badge.textContent=badge.hidden?"":label;badge.title=badge.hidden?"":label;
+    $("historyStorage").textContent=privateMode?tr("Only authorized staff can view this history.","Solo el personal autorizado puede consultar el historial."):tr("The invoice history is public and can be viewed without signing in.","El historial de facturas es público y se puede consultar sin iniciar sesión.");
     $("electricImport").textContent = cloud?.localPending
       ? tr("Sync pending changes", "Sincronizar cambios pendientes")
       : tr("Publish previous invoices", "Publicar facturas anteriores");
@@ -466,10 +471,25 @@
     $("electricLogout").hidden = !signed;
     $("electricImport").hidden = !cloud?.historyReady || !cloud?.uid || !cloud?.connected || (!cloud?.localPending && !cloud?.importable()?.length);
     document.querySelector(".history-head .btn-danger").hidden=true;
-    if (!cloud?.status) $("electricCloudStatus").textContent =
-      tr("Public history is loading. Google sign-in is optional for recovering private invoices.",
-        "Cargando el historial público. Ingresar con Google es opcional para recuperar facturas privadas.");
-    else $("electricCloudStatus").textContent = cloud.status;
+    const note=$("electricCloudStatus"),status=cloud?.status||"";
+    let message="";
+    // Keep actionable feedback, without displaying technical identifiers or routine connection messages.
+    if(/Sign-in was not completed|No se completó el ingreso|Online sign-in unavailable|No se puede ingresar en línea/i.test(status))
+      message=tr("Sign-in could not be completed. Try again with your Google account.","No se pudo iniciar sesión. Intentá nuevamente con tu cuenta de Google.");
+    else if(/Import paused|Importación pausada/i.test(status))
+      message=tr("Previous invoices could not be imported. Try again.","No se pudieron recuperar las facturas anteriores. Intentá nuevamente.");
+    else if(/Previous invoices published|Facturas anteriores publicadas/i.test(status))
+      message=tr("Previous invoices were added to the shared history.","Las facturas anteriores se agregaron al historial compartido.");
+    else if(cloud?.localPending)
+      message=tr("Changes are pending. Wait for them to sync before switching accounts or closing this page.","Hay cambios pendientes de guardar. Esperá a que se sincronicen antes de cambiar de cuenta o cerrar esta página.");
+    else if(cloud?.requiresLogin)
+      message=tr("Sign in with an authorized account to view invoices.","Iniciá sesión con una cuenta autorizada para consultar las facturas.");
+    else if(!cloud?.historyReady)
+      message=status?tr("The invoice history is not available right now. Check your connection or sign in again.","El historial no está disponible por ahora. Revisá la conexión o iniciá sesión nuevamente."):tr("Loading invoice history…","Cargando historial de facturas…");
+    else if(!cloud?.connected)
+      message=tr("The connection is interrupted. The displayed invoices may be out of date.","Se interrumpió la conexión. Las facturas mostradas pueden estar desactualizadas.");
+    note.hidden=!message;note.textContent=message;
+
   }
   window.electricityRefreshUI = () => { localeUI(); renderHistory(); };
   const originalSetLanguage = setLanguage;
