@@ -649,7 +649,7 @@ main{padding:36px 0 70px}
 @media(max-width:560px){.wrap{width:calc(100% - 30px)}.nav{grid-template-columns:1fr;align-items:center;gap:8px;padding:12px 0}.brand{font-size:25px!important;min-width:0!important;text-align:center}.tabs{flex-direction:row;justify-content:center;gap:9px}.tabs .tab-btn{font-size:11px;padding:8px 3px}.language-control select{max-width:100px;font-size:11px;padding:7px 6px}.hero{height:230px}.hero-copy{left:18px;right:18px}.hero-copy h1{font-size:38px!important}.hero-copy small{font-size:11px}.hero-copy .sub{font-size:11px}main{padding:25px 0 55px}.section-intro h2{font-size:30px}.fields,.fields.three{grid-template-columns:1fr;gap:15px}.actions{flex-direction:column-reverse}.actions button{width:100%}.result-rows{grid-template-columns:repeat(2,minmax(0,1fr))}.result-row:nth-child(n){border-right:1px solid var(--line)}.result-row:nth-child(2n){border-right:0}.result-actions{display:grid;grid-template-columns:1fr 1fr}.result-actions button{width:100%;padding:10px}.history-item-details{grid-template-columns:repeat(2,1fr)}.history-actions{display:grid;grid-template-columns:1fr 1fr}.history-actions button{width:100%}.footer-inner{grid-template-columns:1fr 1fr}.footer-brand,.footer-copy{grid-column:1/-1}}
 @media(max-width:380px){.nav{grid-template-columns:1fr}.brand{text-align:center}.tabs{justify-content:center}.result-rows{grid-template-columns:1fr}.result-row:nth-child(n){border-right:0}}
 </style>
-<link rel="stylesheet" href="electricity-features.css?v=20261230-compact-history-1">
+<link rel="stylesheet" href="electricity-features.css?v=20261230-top-settings-1">
 <style>
 html.embedded header{position:static;box-shadow:none;border-bottom:1px solid #e1e0d8}
 html.embedded header .brand,html.embedded header .nav-links,html.embedded .hero,html.embedded footer,html.embedded .install-banner{display:none!important}
@@ -676,6 +676,7 @@ html.embedded .wrap{width:min(100% - 32px,1180px)}
     <button type="button" class="tab-btn" id="calculatorTab" onclick="showPage('calculator',this)">Calculator</button>
     <button type="button" class="tab-btn" id="toolsTab" onclick="showPage('tools',this)">Simulator</button>
     <button type="button" class="tab-btn" id="historyTab" onclick="showPage('history',this)">History</button>
+    <button type="button" class="tab-btn" id="settingsTab" onclick="showPage('settings',this)">Settings</button>
   </nav>
   <div class="nav-utilities">
     <span id="headerCloudStatus" class="cloud-indicator" data-state="connecting" role="status" aria-live="polite" hidden></span>
@@ -720,12 +721,7 @@ html.embedded .wrap{width:min(100% - 32px,1180px)}
     <div class="electric-panel-head"><div><h3 id="closeTitle">Cierre mensual</h3><p id="closeHint"></p></div><button type="button" class="btn-secondary" id="closeMonthButton"></button></div>
     <p id="closeStatus" role="status"></p>
   </section>
-  <details class="invoice-settings"><summary id="invoiceSettingsTitle">Diseño y datos de la factura PDF</summary>
-    <div class="invoice-settings-grid">
-      <label><span id="billingContactLabel">Contacto de cobros</span><input type="text" id="billingContact" maxlength="120" autocomplete="off"></label>
-      <label class="full"><span id="paymentInstructionsLabel">Instrucciones de pago</span><textarea id="paymentInstructions" maxlength="400" rows="3"></textarea></label>
-    </div><p id="invoiceSettingsHint"></p>
-  </details>
+
 </div></main>
 </div>
 
@@ -862,9 +858,45 @@ html.embedded .wrap{width:min(100% - 32px,1180px)}
     <div class="card-title">Invoice History</div>
     <button class="btn-danger" onclick="clearHistory()">Clear All</button>
   </div>
-  <p class="history-storage" id="historyStorage">History is saved only in this browser.</p>
+  <div class="workflow-note history-access" id="historyAccessRequired" hidden><span id="historyAccessMessage"></span> <button type="button" class="btn-secondary" id="historyAccessSettings" onclick="showPage('settings',document.getElementById('settingsTab'))">Open settings</button></div>
   <div class="history-count" id="historyCount"></div>
   <div id="historyList"></div>
+</div></main>
+</div>
+
+
+<div class="page" id="page-settings">
+<main><div class="wrap">
+  <div class="section-intro"><h2 id="settingsTitle">Settings</h2></div>
+  <div class="settings-grid">
+    <div class="settings-stack">
+    <section class="settings-card" aria-labelledby="cloudHeading">
+      <h3 id="cloudHeading"></h3><p class="history-storage" id="historyStorage"></p><p id="electricCloudStatus" role="status" aria-live="polite"></p>
+      <div class="cloud-buttons">
+        <button type="button" class="btn-primary" id="electricLogin"></button>
+        <button type="button" class="btn-secondary" id="electricImport" hidden></button>
+        <button type="button" class="btn-secondary" id="electricLogout" hidden></button>
+      </div>
+    </section>
+
+    <section class="settings-card" aria-labelledby="adminHeading">
+    <div id="administrationControls" hidden>
+      <div><h3 id="adminHeading"></h3><p id="adminHint" role="status"></p><p id="adminAccount" class="admin-account"></p></div>
+      <label><span id="adminOperatorLabel"></span><select id="adminOperator"></select></label>
+    </div>
+    <div class="history-backups">
+      <button type="button" class="btn-secondary" id="downloadBackup" hidden></button>
+      <button type="button" class="btn-secondary" id="downloadVersions" hidden></button>
+    </div>
+    </section>
+    </div>
+  <section class="settings-card invoice-settings" aria-labelledby="invoiceSettingsTitle"><h3 id="invoiceSettingsTitle">PDF invoice details</h3>
+    <div class="invoice-settings-grid">
+      <label><span id="billingContactLabel">Contacto de cobros</span><input type="text" id="billingContact" maxlength="120" autocomplete="off"></label>
+      <label class="full"><span id="paymentInstructionsLabel">Instrucciones de pago</span><textarea id="paymentInstructions" maxlength="400" rows="3"></textarea></label>
+    </div><p id="invoiceSettingsHint"></p>
+  </section>
+  </div>
 </div></main>
 </div>
 
@@ -1462,7 +1494,7 @@ function downloadHistoryPDF(id){
 
 <script>
 const UI_TRANSLATIONS = [
-  ['#overviewTab','Resumen'],['#calculatorTab','Calculadora'],['#historyTab','Historial'],['#toolsTab','Simulador'],
+  ['#overviewTab','Resumen'],['#calculatorTab','Calculadora'],['#historyTab','Historial'],['#toolsTab','Simulador'],['#settingsTab','Configuración'],['#settingsTitle','Configuración'],['#historyAccessSettings','Ir a configuración'],
   ['.hero-copy small','Condominios Monte Carlo'],['.hero-copy h1','Cobro de<br>electricidad',true],['.hero-copy .sub','Calculadora de electricidad'],
   ['.install-banner p','Agregá esta página a la pantalla de inicio para acceder fácilmente.'],['#installBtn','Instalar'],
   ['#page-calculator .section-intro small','CALCULADORA DE ELECTRICIDAD'],['#page-calculator .section-intro h2','Datos para el cobro'],
@@ -1478,7 +1510,7 @@ const UI_TRANSLATIONS = [
   ['.result-row:nth-child(3) .result-label','Período'],['.result-row:nth-child(4) .result-label','Consumo'],['.result-row:nth-child(5) .result-label','Tarifa por kWh'],
   ['.result-row:nth-child(6) .result-label','Subtotal'],['.result-row:nth-child(8) .result-label','Total en colones'],['.result-row:nth-child(9) .result-label','Tipo de cambio'],
   ['.result-actions .btn-primary','Imprimir / PDF'],
-  ['.history-head .card-title','Historial de facturas'],['.history-head .btn-danger','Eliminar todo'],['#historyStorage','El historial se guarda solo en este navegador.'],
+  ['.history-head .card-title','Historial de facturas'],['.history-head .btn-danger','Eliminar todo'],
   ['.footer-col:nth-child(2) h4','Calculadora'],['.footer-col:nth-child(2) p','Cobro<br>Tarifas<br>Lecturas del medidor',true],
   ['.footer-col:nth-child(3) h4','Factura'],['.footer-col:nth-child(3) p','Historial<br>Imprimir / PDF',true],
   ['.footer-copy','Condominios Monte Carlo · Calculadora de electricidad · Uso interno']
@@ -1500,7 +1532,7 @@ let preferred='es';try{preferred=localStorage.getItem('mc_electricity_lang')||'e
 setLanguage(preferred);
 </script>
 <script src="electricity-xlsx.js?v=20261230-admin-v2-1"></script>
-<script src="electricity-features.js?v=20261230-compact-history-1"></script>
+<script src="electricity-features.js?v=20261230-top-settings-1"></script>
 <script src="electricity-config.js?v=20260928-2"></script>
 <script src="electricity-cloud.js?v=20261230-admin-v2-1"></script>
 <script>

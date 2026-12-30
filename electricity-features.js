@@ -86,26 +86,6 @@
       <div><strong id="reportHeading"></strong><p id="reportHint"></p></div>
       <button type="button" class="btn-download" id="downloadMonthly"></button>
     </div>
-    <details class="history-settings" id="historySettings">
-      <summary id="historySettingsToggle"><span id="historySettingsLabel">Configuración</span></summary>
-      <div class="history-settings-panel" id="historySettingsPanel">
-    <section class="cloud-tools">
-      <div><strong id="cloudHeading"></strong><p id="electricCloudStatus" role="status" aria-live="polite"></p></div>
-      <div class="cloud-buttons">
-        <button type="button" class="btn-primary" id="electricLogin"></button>
-        <button type="button" class="btn-secondary" id="electricImport" hidden></button>
-        <button type="button" class="btn-secondary" id="electricLogout" hidden></button>
-      </div>
-    </section>
-    <section id="administrationControls" class="cloud-tools" hidden>
-      <div><strong id="adminHeading"></strong><p id="adminHint" role="status"></p><p id="adminAccount" class="admin-account"></p></div>
-      <label><span id="adminOperatorLabel"></span><select id="adminOperator"></select></label>
-    </section>
-    <div class="history-backups">
-      <button type="button" class="btn-secondary" id="downloadBackup" hidden></button>
-      <button type="button" class="btn-secondary" id="downloadVersions" hidden></button>
-    </div>
-    </div></details>
     <dialog id="paymentDialog" class="invoice-preview" aria-labelledby="paymentDialogTitle">
       <div class="preview-head"><div><small id="paymentDialogRef"></small><h2 id="paymentDialogTitle"></h2></div><button id="paymentDialogClose" class="preview-close" type="button" aria-label="Close / Cerrar">×</button></div>
       <p id="paymentDialogBalance" class="workflow-note"></p>
@@ -118,7 +98,6 @@
       </div><p id="paySafetyHint" class="field-feedback"></p>
       <div class="preview-actions"><button id="payCancel" type="button" class="btn-secondary"></button><button id="paySubmit" type="submit" class="btn-primary"></button></div></form>
     </dialog>`);
-  $("historySettingsPanel").prepend($("historyStorage"));
 
   function formatAmount(n,digits=2){return Number(n).toLocaleString(tr("en-US","es-CR"),{minimumFractionDigits:digits,maximumFractionDigits:digits});}
   function formatUSD(n){return "$"+formatAmount(n);}
@@ -187,7 +166,6 @@
   function updateAdminControls(){
     const c=window.electricCloud;
     $("administrationControls").hidden=false;
-    $("historySettingsLabel").textContent=tr("Settings","Configuración");
     $("payOperatorLabel").textContent=tr("Recorded by","Registrado por");
     $("adminHeading").textContent=tr("Administration","Control administrativo");
     $("adminOperatorLabel").textContent=tr("Staff member recording changes","Quién registra los cambios");
@@ -461,7 +439,8 @@
     const cloud = window.electricCloud;
     const signed = !!cloud?.uid && !cloud?.anonymous;
     const privateMode=!!cloud?.privateMode;
-    if(cloud?.requiresLogin)$("historySettings").open=true;
+    $("historyAccessRequired").hidden=!cloud?.requiresLogin;
+    $("historyAccessMessage").textContent=tr("Sign in to access the staff history.","Ingresá para consultar el historial del personal.");
     $("cloudHeading").textContent=privateMode?tr("Staff history","Historial del personal"):tr("Public history","Historial público");
     $("publicInvoiceNotice").textContent=privateMode?tr("The calculator is public. Only authorized staff can save or view shared invoices.","La calculadora es pública. Solo el personal autorizado puede guardar o consultar cobros."):tr("Public invoices: anyone can see saved billing information.","Facturas públicas: cualquier persona puede consultar los datos guardados.");
     $("publicPreviewNotice").textContent=privateMode?tr("Saved invoices are available only to authorized staff.","Los cobros guardados solo están disponibles para el personal autorizado."):tr("Saving this invoice makes its billing details publicly visible.","Al guardar, los datos de este cobro serán públicos.");
@@ -798,7 +777,7 @@
     $("overviewTasksHint").textContent=tr("Drafts and invoices awaiting payment.","Borradores y facturas pendientes de pago.");
     $("overviewHistory").textContent=tr("View history","Ver historial");
     $("closeTitle").textContent=tr("Monthly close","Cierre mensual");
-    $("invoiceSettingsTitle").textContent=tr("PDF design and invoice details","Diseño y datos de la factura PDF");
+    $("invoiceSettingsTitle").textContent=tr("PDF invoice details","Datos del comprobante PDF");
     $("billingContactLabel").textContent=tr("Billing contact","Contacto de cobros");
     $("paymentInstructionsLabel").textContent=tr("Payment instructions","Instrucciones de pago");
     $("invoiceSettingsHint").textContent=tr("Contact and payment instructions are saved in this browser and used when printing.",
@@ -891,7 +870,7 @@
     list.replaceChildren();
     if (!filtered.length) {
       const p = document.createElement("div"); p.className = "history-empty";
-      p.textContent = all.length ? tr("No invoices match these filters.", "No hay facturas con esos filtros.")
+      p.textContent = window.electricCloud?.requiresLogin ? tr("Sign in from Settings to view invoices.","Ingresá desde Configuración para ver las facturas.") : all.length ? tr("No invoices match these filters.", "No hay facturas con esos filtros.")
         : tr("No invoices saved yet. Calculate a bill to see it here.", "Todavía no hay facturas. Calculá un cobro para verlo aquí.");
       list.append(p); return;
     }
