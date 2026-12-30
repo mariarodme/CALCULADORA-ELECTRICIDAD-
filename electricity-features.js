@@ -85,9 +85,10 @@
     <div class="report-tools">
       <div><strong id="reportHeading"></strong><p id="reportHint"></p></div>
       <button type="button" class="btn-download" id="downloadMonthly"></button>
-      <button type="button" class="btn-secondary" id="downloadBackup" hidden></button>
-      <button type="button" class="btn-secondary" id="downloadVersions" hidden></button>
     </div>
+    <details class="history-settings" id="historySettings">
+      <summary id="historySettingsToggle"><span id="historySettingsLabel">Configuración</span></summary>
+      <div class="history-settings-panel" id="historySettingsPanel">
     <section class="cloud-tools">
       <div><strong id="cloudHeading"></strong><p id="electricCloudStatus" role="status" aria-live="polite"></p></div>
       <div class="cloud-buttons">
@@ -100,6 +101,11 @@
       <div><strong id="adminHeading"></strong><p id="adminHint" role="status"></p><p id="adminAccount" class="admin-account"></p></div>
       <label><span id="adminOperatorLabel"></span><select id="adminOperator"></select></label>
     </section>
+    <div class="history-backups">
+      <button type="button" class="btn-secondary" id="downloadBackup" hidden></button>
+      <button type="button" class="btn-secondary" id="downloadVersions" hidden></button>
+    </div>
+    </div></details>
     <dialog id="paymentDialog" class="invoice-preview" aria-labelledby="paymentDialogTitle">
       <div class="preview-head"><div><small id="paymentDialogRef"></small><h2 id="paymentDialogTitle"></h2></div><button id="paymentDialogClose" class="preview-close" type="button" aria-label="Close / Cerrar">×</button></div>
       <p id="paymentDialogBalance" class="workflow-note"></p>
@@ -108,9 +114,11 @@
        <label><span id="payDateLabel"></span><input type="date" id="payDate" required></label>
        <label><span id="payMethodLabel"></span><select id="payMethod" required></select></label>
        <label><span id="payReferenceLabel"></span><input id="payReference" type="text" maxlength="120" autocomplete="off"></label>
+       <label class="payment-operator"><span id="payOperatorLabel"></span><select id="payOperator" required></select></label>
       </div><p id="paySafetyHint" class="field-feedback"></p>
       <div class="preview-actions"><button id="payCancel" type="button" class="btn-secondary"></button><button id="paySubmit" type="submit" class="btn-primary"></button></div></form>
     </dialog>`);
+  $("historySettingsPanel").prepend($("historyStorage"));
 
   function formatAmount(n,digits=2){return Number(n).toLocaleString(tr("en-US","es-CR"),{minimumFractionDigits:digits,maximumFractionDigits:digits});}
   function formatUSD(n){return "$"+formatAmount(n);}
@@ -119,6 +127,8 @@
   function operator(){
     return $("adminOperator")?.value || window.electricCloud?.displayName || $("preparedName")?.value.trim() || "";
   }
+  function staffNames(){return [...new Set(["Beatriz","Karen","Cristian",window.electricCloud?.displayName,$("preparedName")?.value.trim()].filter(Boolean))];}
+  function rememberOperator(who){const sel=$("adminOperator");if(![...sel.options].some(o=>o.value===who))sel.add(new Option(who,who));sel.value=who;localStorage.setItem("mc_electricity_operator",who);}
   const canAdminSave=()=>!!window.electricCloud?.schemaV2;
   function adminAudit(record,original,who){
     if(!canAdminSave())return record;
@@ -151,6 +161,9 @@
     $("payMethod").replaceChildren(new Option(tr("Select payment method","Seleccioná el método"),""),...invoicePaymentMethods().map(([v,l])=>new Option(l,v)));
     $("payMethod").value=invoicePaymentMethodValid(r.paymentMethod)?r.paymentMethod:"";
     $("payReference").value=referenceOnly?(r.paymentReference||""):"";
+    const names=staffNames(),current=operator();
+    $("payOperator").replaceChildren(new Option(tr("Select staff member","Seleccioná colaborador"),""),...names.map(n=>new Option(n,n)));
+    $("payOperator").value=names.includes(current)?current:"";
     for(const id of ["payAmount","payDate","payMethod"]) {$(id).disabled=referenceOnly;$(id).closest("label").hidden=referenceOnly;}
     $("payAmount").value=referenceOnly?"":String(b.balanceCents/100);
     $("paymentDialog").showModal();
@@ -160,24 +173,26 @@
     event.preventDefault();
     const r=getHistory().find(x=>String(x.id)===paymentRecordId);
     if(!r||!window.electricCloud?.schemaV2||!window.electricCloud?.canEdit(r)||isClosed(monthOf(r)))return;
-    const who=operator();
-    if(!who){error("Select the staff member first.","Seleccioná quién registra el pago en Control administrativo.","adminOperator");return}
+    const who=$("payOperator").value;
+    if(!who){error("Select the staff member first.","Seleccioná quién registra el pago.","payOperator");return}
     const amount=Number($("payAmount").value),cents=Math.round(amount*100);
     const reference=$("payReference").value.trim();
     if(/(?:\d[ -]?){13,19}/.test(reference)){error("Do not enter card or bank account numbers.","No ingresés números de tarjeta ni de cuenta bancaria.","payReference");return}
-    if(legacyReferenceOnly){updateRecord(r.id,{paymentReference:reference},who);$("paymentDialog").close();return;}
+    if(legacyReferenceOnly){rememberOperator(who);updateRecord(r.id,{paymentReference:reference},who);$("paymentDialog").close();return;}
     const next=invoiceAddPayment(r,{cents,date:$("payDate").value,method:$("payMethod").value,reference,by:who,id:crypto.randomUUID?.()||String(Date.now())});
     if(!next||!Number.isFinite(amount)||Math.abs(amount*100-cents)>0.000001){error("Enter a valid amount up to the balance and select the date and method.","Ingresá un monto válido hasta el saldo, elegí fecha y método.");return}
     if(!confirm(tr("Record "+formatUSD(cents/100)+" as received? This does not charge the guest.","¿Registrar "+formatUSD(cents/100)+" como recibido? Esto no realiza ningún cargo al huésped.")))return;
-    updateRecord(r.id,next,who);$("paymentDialog").close();
+    rememberOperator(who);updateRecord(r.id,next,who);$("paymentDialog").close();
   };
   function updateAdminControls(){
     const c=window.electricCloud;
     $("administrationControls").hidden=false;
+    $("historySettingsLabel").textContent=tr("Settings","Configuración");
+    $("payOperatorLabel").textContent=tr("Recorded by","Registrado por");
     $("adminHeading").textContent=tr("Administration","Control administrativo");
     $("adminOperatorLabel").textContent=tr("Staff member recording changes","Quién registra los cambios");
     const select=$("adminOperator");const value=select.value||localStorage.getItem("mc_electricity_operator")||"";
-    const names=[...new Set(["Beatriz","Karen","Cristian",c?.displayName].filter(Boolean))];
+    const names=staffNames();
     select.replaceChildren(new Option(tr("Select staff member","Seleccioná colaborador"),""),...names.map(n=>new Option(n,n)));
     select.value=names.includes(value)?value:"";
     $("adminHint").textContent=c?.schemaV2?tr("Payments, references and automatic recovery copies are enabled.","Abonos, referencias y respaldos automáticos habilitados."):tr("Advanced payments and cloud backups require the new Firebase rules.","Los abonos y respaldos en la nube requieren las nuevas reglas de Firebase.");
@@ -446,6 +461,7 @@
     const cloud = window.electricCloud;
     const signed = !!cloud?.uid && !cloud?.anonymous;
     const privateMode=!!cloud?.privateMode;
+    if(cloud?.requiresLogin)$("historySettings").open=true;
     $("cloudHeading").textContent=privateMode?tr("Staff history","Historial del personal"):tr("Public history","Historial público");
     $("publicInvoiceNotice").textContent=privateMode?tr("The calculator is public. Only authorized staff can save or view shared invoices.","La calculadora es pública. Solo el personal autorizado puede guardar o consultar cobros."):tr("Public invoices: anyone can see saved billing information.","Facturas públicas: cualquier persona puede consultar los datos guardados.");
     $("publicPreviewNotice").textContent=privateMode?tr("Saved invoices are available only to authorized staff.","Los cobros guardados solo están disponibles para el personal autorizado."):tr("Saving this invoice makes its billing details publicly visible.","Al guardar, los datos de este cobro serán públicos.");

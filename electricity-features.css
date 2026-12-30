@@ -254,3 +254,26 @@ html[data-theme="dark"] .footer-copy,html[data-theme="dark"] .footer-col p,html[
 .ledger-row{font-size:12px;line-height:1.5;padding:5px 0;overflow-wrap:anywhere}
 #administrationControls[hidden],#paymentDialog [hidden]{display:none!important}
 @media(max-width:640px){#administrationControls{display:grid}.admin-payment-grid{grid-template-columns:1fr}.report-tools{flex-wrap:wrap}}
+
+/* The ordinary history stays focused on invoices; administration opens on demand. */
+.history-settings{margin:2px 0 12px}
+.history-settings>summary{list-style:none;display:flex;align-items:center;gap:8px;justify-content:center;width:max-content;margin-left:auto;cursor:pointer;font-size:12px;font-weight:600;color:#485b4e;padding:7px 11px;border:1px solid #d9ded6;border-radius:6px;background:transparent;user-select:none}
+.history-settings>summary::-webkit-details-marker{display:none}
+.history-settings>summary:after{content:"+";font-size:16px;line-height:1;font-weight:400}
+.history-settings[open]>summary:after{content:"−"}
+.history-settings>summary:hover{background:#eef1eb}
+.history-settings>summary:focus-visible{outline:2px solid #7b957f;outline-offset:3px}
+.history-settings-panel{margin-top:9px;border:1px solid #dedbd1;border-radius:9px;padding:14px 18px;background:#fbfbf8}
+.history-settings-panel .history-storage{margin:0 0 6px;font-size:12px}
+.history-settings-panel .cloud-tools,.history-settings-panel #administrationControls{margin:0;padding:12px 0;border:0;border-radius:0;background:transparent;box-shadow:none}
+.history-settings-panel .cloud-tools+.cloud-tools{border-top:1px solid #dee2db}
+.history-settings-panel .cloud-tools strong{font:600 13px/1.35 Arial,sans-serif}
+.history-settings-panel .cloud-tools p{font-size:12px}
+.history-settings-panel .history-backups{display:flex;gap:8px;flex-wrap:wrap;border-top:1px solid #dee2db;padding-top:12px}
+.history-settings-panel .history-backups button{font-size:11px}
+.admin-payment-grid .payment-operator{grid-column:1/-1}
+html[data-theme="dark"] .history-settings>summary{color:#d5e0d6;border-color:#435247;background:transparent}
+html[data-theme="dark"] .history-settings>summary:hover{background:#293b30}
+html[data-theme="dark"] .history-settings-panel{background:#25342b;border-color:#435247}
+html[data-theme="dark"] .history-settings-panel :is(.cloud-tools+.cloud-tools,.history-backups){border-top-color:#435247!important}
+@media(max-width:640px){.history-settings-panel{padding:12px}.history-settings-panel .history-backups button{flex:1 1 100%}}
