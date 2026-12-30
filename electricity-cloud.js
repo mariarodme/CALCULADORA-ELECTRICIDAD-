@@ -7,7 +7,8 @@
   const publicPath = "electricityPublic/records";
   let authSDK, dbSDK, auth, db, account = null, connected = false, loaded = false;
   let remote = null, status = "", admin = false, working = false, importing = false, oldPrivate = [];
-  let authGeneration = 0;
+  let authGeneration = 0, schemaV2=false, privateMode=false, staff=false, policyReady=false, listening=null;
+  const historyAllowed=()=>policyReady&&(!privateMode||staff);
   const tr = (en, es) => document.getElementById("languageSelect")?.value === "es" ? es : en;
   const refresh = () => window.electricityHistory?.refresh();
   const tell = (en, es) => { status = tr(en, es); refresh(); };
@@ -25,15 +26,19 @@
   const recordFields = new Set(["id","ownerUid","clientName","unitNumber","checkIn","checkOut","prevReading","currReading",
     "rateColones","exchangeRate","vatRate","consumption","subtotalColones","vatAmount","totalColones","totalUSD","date","updatedAt",
     "preparedName","preparedTitle","status","paidAt","paymentMethod","workflow","kind","month","closedAt"]);
-  const clean = value => JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(value).filter(([key])=>recordFields.has(key)))));
+  const adminFields=new Set(["payments","paymentReference","exchangeDate","createdBy","updatedBy","updatedByUid","revision","lastChangeId"]);
+  const clean = (value, extended=false, protect=false) => JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(value).filter(([key])=>recordFields.has(key)||(extended&&adminFields.has(key))||(extended&&protect&&["billingContact","paymentInstructions"].includes(key))))));
   function apply(rows, action) {
     if (action.kind === "delete") return rows.filter(r => !same(r.id, action.id));
     if (action.kind === "upsert") return [action.record, ...rows.filter(r => !same(r.id, action.record.id))];
     return rows;
   }
   function syncView() {
-    const rows = remote === null ? read(remoteKey) : remote;
-    if (remote !== null) save(remoteKey, remote);
+    if(!historyAllowed()){save(publicKey,[]);localStorage.removeItem(remoteKey);refresh();return}
+    const rows = remote === null ? [] : remote;
+    // Do not retain another staff member's history in the shared browser cache.
+    if (remote !== null&&!privateMode) save(remoteKey, remote);
+    else localStorage.removeItem(remoteKey);
     const list = [...pending("guest"), ...(uid() ? pending() : [])].reduce(apply, rows);
     save(publicKey, list.sort((a,b) => String(b.date || b.closedAt || "").localeCompare(String(a.date || a.closedAt || ""))));
     refresh();
@@ -42,7 +47,7 @@
     return {...record, id: String(record.id), ownerUid: record.ownerUid || uid()};
   }
   function canEdit(record) {
-    return !!record && (admin || (uid() && record.ownerUid === uid()) ||
+    return historyAllowed() && !!record && (admin || (privateMode&&staff&&record.kind!=="month-close") || (uid() && record.ownerUid === uid()) ||
       (!record.ownerUid && pending("guest").some(a => a.kind === "upsert" && same(a.record.id, record.id))));
   }
   function addAction(action, id = uid()) {
@@ -58,7 +63,7 @@
     localStorage.removeItem(pendingKey("guest"));
   }
   async function drain() {
-    if (working || importing || !connected || !loaded || !uid() || !db) return;
+    if (working || importing || !connected || !loaded || !uid() || !db || !historyAllowed()) return;
     working = true;
     const actor = uid(), key = pendingKey(actor);
     try {
@@ -67,7 +72,20 @@
         const id = String(action.record?.id ?? action.id);
         if (!allowedId(id)) throw new Error("Invalid invoice identifier");
         const ref = dbSDK.ref(db, publicPath + "/" + id);
-        if (action.kind === "upsert") {
+        if(schemaV2){
+          const before=(await dbSDK.get(ref)).val();
+          if(before?.lastChangeId!==action.job){
+            const currentVersion=String(before?.updatedAt||before?.date||"");
+            if(action.expectedVersion!==undefined&&currentVersion!==action.expectedVersion)
+              throw new Error(tr("The invoice changed on another device. Pending changes were not overwritten.","El cobro cambió en otro equipo. No se sobrescribieron los cambios pendientes."));
+            const after=action.kind==="upsert"?clean({...action.record,revision:(Number(before?.revision)||0)+1,lastChangeId:action.job,updatedByUid:actor},true,privateMode):null;
+            if(before||after){
+              const snapshot={actorUid:actor,at:new Date().toISOString(),operation:action.kind, ...(before?{before}:{}),...(after?{after}:{})};
+              // The invoice and its recovery copy commit together or neither commits.
+              await dbSDK.update(dbSDK.ref(db),{[publicPath+"/"+id]:after,["electricityBackups/"+id+"/"+action.job]:snapshot});
+            }
+          }
+        }else if (action.kind === "upsert") {
           const record = clean(action.record);
           await dbSDK.set(ref, record);
         } else if (action.kind === "delete") {
@@ -80,7 +98,7 @@
         }
       }
       if (actor === uid() && !pending(actor).length)
-        tell("Public history · saved in Firebase", "Historial público · guardado en Firebase");
+        tell(privateMode?"Staff history · saved and backed up":"History · saved in Firebase", privateMode?"Historial del personal · guardado y respaldado":"Historial · guardado en Firebase");
     } catch (e) {
       if (actor === uid()) tell("Could not sync; changes remain on this device: " + e.message,
         "No se pudo sincronizar; los cambios siguen en este dispositivo: " + e.message);
@@ -149,6 +167,15 @@
   }
   const cloud = window.electricCloud = {
     get storageKey() { return publicKey; },
+    get schemaV2(){return schemaV2&&historyAllowed()},
+    get privateMode(){return privateMode},
+    get staff(){return staff},
+    get historyReady(){return historyAllowed()&&loaded},
+    get requiresLogin(){return policyReady&&privateMode&&!staff},
+    get displayName(){return account?.isAnonymous?"":(account?.displayName||"")},
+    get readyForSave(){return historyAllowed()&&(!privateMode||!!uid())},
+    get operatorUid(){return uid()},
+    get policyReady(){return policyReady},
     get uid() { return uid() || null; },
     get anonymous() { return !!account?.isAnonymous; },
     get admin() { return admin; },
@@ -169,10 +196,15 @@
       if (!auth || cloud.localPending) {
         tell("Sync pending changes before signing out.", "Sincronizá los cambios pendientes antes de salir."); return;
       }
+      if(privateMode){save(publicKey,[]);localStorage.removeItem(remoteKey)}
       await authSDK.signOut(auth);
     },
     change(action) {
-      if (action.kind === "clear") return;
+      if (action.kind === "clear"||!historyAllowed()) return;
+      if(schemaV2&&!action.expectedVersion&&action.expectedVersion!==""&&action.kind==="upsert"){
+        const existing=[...pending("guest"),...pending()].filter(a=>a.kind==="upsert"&&same(a.record.id,action.record.id)).at(-1)?.record||remote?.find(r=>same(r.id,action.record.id));
+        action={...action,expectedVersion:String(existing?.updatedAt||existing?.date||"")};
+      }
       if (action.kind === "upsert") action = {...action, record:withOwner(action.record)};
       addAction(action);
       syncView();
@@ -181,7 +213,7 @@
     },
     importable() { return eligibleOld(); },
     async importLocal() {
-      if (working || importing || !cloud.connected || !uid()) return;
+      if (working || importing || !cloud.connected || !uid() || !historyAllowed()) return;
       const actor = uid(), records = eligibleOld();
       importing = true;
       try {
@@ -197,7 +229,12 @@
         tell("Import paused: " + e.message, "Importación pausada: " + e.message);
       } finally { importing = false; refresh(); drain(); }
     },
-    retry() { if (uid()) { claimGuest(); drain(); } },
+    async downloadBackups(){
+      if(!schemaV2||!admin||!uid())throw Error("Administrator required");
+      const snap=await dbSDK.get(dbSDK.ref(db,"electricityBackups"));
+      return snap.val()||{};
+    },
+    retry() { if (uid()&&historyAllowed()) { claimGuest(); drain(); } },
   };
   if (!config?.apiKey || !config?.databaseURL) {
     tell("Online storage is not configured.", "El guardado en línea no está configurado."); return;
@@ -218,33 +255,45 @@
         if (connected && loaded) drain();
         refresh();
       });
-      d.onValue(d.ref(db, publicPath), snap => {
-        loaded=true;
-        remote=Object.values(snap.val() || {}).filter(r => r && r.id !== undefined);
-        syncView();
-        if (!cloud.localPending) tell("Public history · viewable by anyone", "Historial público · visible para cualquier persona");
-        drain();
-      }, error => {
-        loaded=false;
-        tell("Public history unavailable. Firebase rules must be configured.",
-          "Historial público no disponible. Hay que configurar los permisos de Firebase.");
-      });
-      a.onAuthStateChanged(auth, async user => {
+      function attachHistory(generation){
+        if(typeof listening==="function")listening();
+        listening=null;loaded=false;remote=null;syncView();
+        if(!historyAllowed()){
+          tell("Sign in with an authorized Google account to see the history.","Ingresá con una cuenta de Google autorizada para consultar el historial.");return;
+        }
+        listening=d.onValue(d.ref(db,publicPath),snap=>{
+          if(generation!==authGeneration||!historyAllowed())return;
+          loaded=true;remote=Object.values(snap.val()||{}).filter(r=>r&&r.id!==undefined);
+          syncView();
+          if(!cloud.localPending)tell(privateMode?"Staff history":"Shared history",privateMode?"Historial del personal":"Historial compartido");
+          drain();
+        },error=>{
+          if(generation!==authGeneration)return;
+          loaded=false;remote=null;save(publicKey,[]);localStorage.removeItem(remoteKey);
+          tell("History unavailable. Check the Firebase permissions.","Historial no disponible. Revisá los permisos de Firebase.");
+        });
+      }
+      a.onAuthStateChanged(auth,async user=>{
         const generation=++authGeneration;
-        account=user; admin=false; oldPrivate=[];
-        syncView();
-        if (!user) {
-          try { await a.signInAnonymously(auth); }
-          catch(e) { tell("Guest access is not enabled; sign in with Google or wait for Firebase setup.",
-            "El acceso sin cuenta no está habilitado; ingresá con Google o esperá la configuración de Firebase."); }
+        account=user;admin=false;staff=false;policyReady=false;oldPrivate=[];loaded=false;remote=null;
+        if(typeof listening==="function")listening();listening=null;
+        save(publicKey,[]);localStorage.removeItem(remoteKey);refresh();
+        if(!user){
+          try{await a.signInAnonymously(auth)}catch(e){tell("Guest access unavailable. Sign in with Google.","Acceso de invitado no disponible. Ingresá con Google.");}
           return;
         }
-        claimGuest(); syncView();
-        try {
-          const snap=await d.get(d.ref(db, "electricityPublicAdmins/" + user.uid));
-          if (generation === authGeneration) { admin=snap.val() === true; refresh(); }
-        } catch {}
-        if (generation === authGeneration) { readPrivate(user.uid, generation); drain(); }
+        let policy=null,enabled=false;
+        try{policy=(await d.get(d.ref(db,"electricitySettings"))).val();enabled=true}catch{}
+        let isAdmin=false,isStaff=false;
+        try{isAdmin=(await d.get(d.ref(db,"electricityPublicAdmins/"+user.uid))).val()===true}catch{}
+        if(enabled&&!user.isAnonymous)try{isStaff=(await d.get(d.ref(db,"electricityStaff/"+user.uid))).val()===true}catch{}
+        if(generation!==authGeneration)return;
+        schemaV2=enabled;privateMode=policy?.privateHistory===true;admin=isAdmin;staff=!user.isAnonymous&&(isAdmin||isStaff);
+        policyReady=true;
+        if(historyAllowed())claimGuest();
+        attachHistory(generation);
+        if(historyAllowed())readPrivate(user.uid,generation);
+        drain();refresh();
       });
     } catch(e) {
       tell("Online storage could not load. Changes stay on this device.",

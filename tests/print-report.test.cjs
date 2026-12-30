@@ -2,7 +2,7 @@ const fs=require("node:fs"),vm=require("node:vm"),assert=require("node:assert/st
 const h=fs.readFileSync(__dirname+"/../index.html","utf8");
 const ctx={lang:"es"};vm.createContext(ctx);
 vm.runInContext('function getLanguage(){return lang} function invoiceText(en,es){return lang==="es"?es:en}',ctx);
-for(const block of ["RESERVATION ESTIMATE 2026","MONTH STATISTICS","PAYMENT METHODS","PROFESSIONAL INVOICE PRINT"]){
+for(const block of ["RESERVATION ESTIMATE 2026","MONTH STATISTICS","PAYMENT METHODS","ADMINISTRATION V2","PROFESSIONAL INVOICE PRINT"]){
   vm.runInContext(h.split("// BEGIN "+block)[1].split("// END "+block)[0],ctx);
 }
 vm.runInContext(h.split("\n").find(line=>line.startsWith("function escapeHTML(")),ctx);

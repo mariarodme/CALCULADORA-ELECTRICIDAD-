@@ -649,7 +649,7 @@ main{padding:36px 0 70px}
 @media(max-width:560px){.wrap{width:calc(100% - 30px)}.nav{grid-template-columns:1fr;align-items:center;gap:8px;padding:12px 0}.brand{font-size:25px!important;min-width:0!important;text-align:center}.tabs{flex-direction:row;justify-content:center;gap:9px}.tabs .tab-btn{font-size:11px;padding:8px 3px}.language-control select{max-width:100px;font-size:11px;padding:7px 6px}.hero{height:230px}.hero-copy{left:18px;right:18px}.hero-copy h1{font-size:38px!important}.hero-copy small{font-size:11px}.hero-copy .sub{font-size:11px}main{padding:25px 0 55px}.section-intro h2{font-size:30px}.fields,.fields.three{grid-template-columns:1fr;gap:15px}.actions{flex-direction:column-reverse}.actions button{width:100%}.result-rows{grid-template-columns:repeat(2,minmax(0,1fr))}.result-row:nth-child(n){border-right:1px solid var(--line)}.result-row:nth-child(2n){border-right:0}.result-actions{display:grid;grid-template-columns:1fr 1fr}.result-actions button{width:100%;padding:10px}.history-item-details{grid-template-columns:repeat(2,1fr)}.history-actions{display:grid;grid-template-columns:1fr 1fr}.history-actions button{width:100%}.footer-inner{grid-template-columns:1fr 1fr}.footer-brand,.footer-copy{grid-column:1/-1}}
 @media(max-width:380px){.nav{grid-template-columns:1fr}.brand{text-align:center}.tabs{justify-content:center}.result-rows{grid-template-columns:1fr}.result-row:nth-child(n){border-right:0}}
 </style>
-<link rel="stylesheet" href="electricity-features.css?v=20261228-payment-method-1">
+<link rel="stylesheet" href="electricity-features.css?v=20261230-admin-v2-1">
 <style>
 html.embedded header{position:static;box-shadow:none;border-bottom:1px solid #e1e0d8}
 html.embedded header .brand,html.embedded header .nav-links,html.embedded .hero,html.embedded footer,html.embedded .install-banner{display:none!important}
@@ -771,6 +771,7 @@ html.embedded .wrap{width:min(100% - 32px,1180px)}
     <div class="field"><label for="exchangeRate">Exchange Rate (₡ per $1)</label><input type="number" id="exchangeRate" value="510" min="1" step="0.01"></div>
     <div class="field"><label for="vatRate">VAT (%)</label><input type="number" id="vatRate" value="13" min="0" max="100" step="0.01"></div>
   </div>
+  <div class="fields" style="margin-top:14px"><div class="field"><label for="exchangeDate" id="exchangeDateLabel">Fecha del tipo de cambio</label><input type="date" id="exchangeDate"></div></div>
   <div class="info-box">Reservation estimate (2025–2026 reference rates), including fixed charge, lighting, firefighters, service and applicable VAT.</div>
 </section>
 
@@ -938,7 +939,8 @@ function summarizeElectricityMonth(rows){
   }
   const unpaid=invoices.filter(r=>r.status!=="paid");
   return {count:invoices.length,totalUSD:sum(invoices,"totalUSD"),totalCRC:sum(invoices,"totalColones"),
-    paidUSD:sum(invoices.filter(r=>r.status==="paid"),"totalUSD"),pendingUSD:sum(unpaid,"totalUSD"),pendingCRC:sum(unpaid,"totalColones"),totalConsumption:sum(invoices,"consumption"),avgConsumption:average("consumption"),avgUSD:average("totalUSD"),
+    paidUSD:typeof invoicePaymentSummary==="function"?invoices.reduce((a,r)=>a+invoicePaymentSummary(r).receivedUSD,0):sum(invoices.filter(r=>r.status==="paid"),"totalUSD"),
+    pendingUSD:typeof invoicePaymentSummary==="function"?invoices.reduce((a,r)=>a+invoicePaymentSummary(r).balanceUSD,0):sum(unpaid,"totalUSD"),pendingCRC:typeof invoicePaymentSummary==="function"?invoices.reduce((a,r)=>a+invoicePaymentSummary(r).balanceCRC,0):sum(unpaid,"totalColones"),totalConsumption:sum(invoices,"consumption"),avgConsumption:average("consumption"),avgUSD:average("totalUSD"),
     units:[...groups.values()].sort((a,b)=>b.consumption-a.consumption||a.unit.localeCompare(b.unit,undefined,{numeric:true}))};
 }
 
@@ -982,6 +984,40 @@ function invoicePaymentMethodLabel(value){
   return invoicePaymentMethods().find(([code])=>code===value)?.[1] || invoiceText("Not recorded","Sin registrar");
 }
 // END PAYMENT METHODS
+// BEGIN ADMINISTRATION V2
+function invoicePaymentEntries(record){
+  const entries=record?.payments;
+  return entries&&typeof entries==="object"?Object.entries(entries).filter(([id,p])=>p&&Number.isSafeInteger(p.cents)&&p.cents>0).map(([id,p])=>({id,...p})).sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.id).localeCompare(String(b.id))):[];
+}
+function invoicePaymentSummary(record){
+  const totalCents=Math.max(0,Math.round((Number(record?.totalUSD)||0)*100));
+  const entries=invoicePaymentEntries(record);
+  const receivedCents=entries.length?entries.reduce((sum,p)=>sum+p.cents,0):record?.status==="paid"?totalCents:0;
+  const balanceCents=Math.max(0,totalCents-receivedCents);
+  const totalCRC=Math.round((Number(record?.totalColones)||0)*100)/100;
+  const paidCRC=totalCents?Math.round(totalCRC*Math.min(receivedCents,totalCents)/totalCents*100)/100:0;
+  return {totalCents,receivedCents,balanceCents,receivedUSD:receivedCents/100,balanceUSD:balanceCents/100,paidCRC,balanceCRC:Math.round((totalCRC-paidCRC)*100)/100,entries,
+    paid:record?.status==="paid"&&!entries.length||totalCents>0&&balanceCents===0,partial:receivedCents>0&&balanceCents>0};
+}
+function invoiceAddPayment(record,{cents,date,method,reference="",by="",id}){
+  const s=invoicePaymentSummary(record);
+  if(record.workflow==="draft"||s.paid||!Number.isSafeInteger(cents)||cents<=0||cents>s.balanceCents||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!invoicePaymentMethodValid(method)||!id||Object.hasOwn(record.payments||{},id))return null;
+  const paid=cents===s.balanceCents;
+  return {...record,payments:{...(record.payments||{}),[id]:{cents,date,method,reference:String(reference).trim().slice(0,120),by:String(by).trim().slice(0,200)}},
+    status:paid?"paid":record.status==="sent"?"sent":"pending",paidAt:paid?date:"",paymentMethod:method};
+}
+function invoiceShortReference(record){
+  // A short display code, not the database key; retain the full unique ID as well.
+  const raw=String(record?.id||"");
+  if(!raw)return "—";
+  const day=String(record.date||record.checkOut||"").slice(0,10).replace(/-/g,"");
+  let hash=2166136261;
+  for(let i=0;i<raw.length;i++){hash^=raw.charCodeAt(i);hash=Math.imul(hash,16777619)}
+  return "MC-"+(/^\d{8}$/.test(day)?day.slice(2)+"-":"")+(hash>>>0).toString(36).toUpperCase().padStart(7,"0");
+}
+function invoiceExchangeDate(record){return record.exchangeDate||""}
+function invoiceReferenceMatches(record,search){return [record.clientName,record.unitNumber,invoiceReference(record),invoiceShortReference(record)].some(value=>String(value||"").toLocaleLowerCase().includes(search))}
+// END ADMINISTRATION V2
 function showPage(name,btn){
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   document.querySelectorAll('.tab-btn').forEach(b=>{b.classList.remove('active');b.removeAttribute('aria-current')});
@@ -1063,9 +1099,10 @@ function buildPrintDocument(r,preparedName="",preparedTitle="",printedOn=new Dat
   };
   const days=(Date.parse(r.checkOut)-Date.parse(r.checkIn))/86400000;
   const nights=Number.isInteger(days)&&days>=0?days:null;
-  const paid=r.status==="paid";
+  const money=invoicePaymentSummary(r);
+  const paid=money.paid,partial=money.partial;
   const title=paid?t("Electricity payment receipt","Comprobante de pago de electricidad"):t("Electricity statement","Cobro de electricidad");
-  const status=paid?t("PAID","PAGADO"):t("PAYMENT DUE","PENDIENTE DE PAGO");
+  const status=paid?t("PAID","PAGADO"):partial?t("PARTIALLY PAID","PAGO PARCIAL"):t("PAYMENT DUE","PENDIENTE DE PAGO");
   const field=(label,value,extra="")=>'<div class="field '+extra+'"><span>'+e(label)+'</span><strong>'+e(value==null||value===""?"—":value)+'</strong></div>';
   const detail=reservationDetails(r);
   // Only itemize historical estimates when the recalculated amounts match the saved values.
@@ -1084,7 +1121,11 @@ function buildPrintDocument(r,preparedName="",preparedTitle="",printedOn=new Dat
     [invoiceVatLabel(r),"",r.vatAmount]
   ];
   const staff=r.preparedName||preparedName,job=r.preparedTitle||preparedTitle;
-  const contact=r.billingContact||"",instructions=r.paymentInstructions||"";
+  let defaults={};try{defaults=JSON.parse(localStorage.getItem("mc_electricity_invoice_settings")||"{}")||{}}catch{}
+  const contact=r.billingContact||defaults.contact||"",instructions=r.paymentInstructions||defaults.instructions||"";
+  const summaryRows=money.entries.map(p=>'<tr><th scope="row">'+e(dateOnly(p.date))+'</th><td>'+e(invoicePaymentMethodLabel(p.method))+(p.reference?' · '+e(p.reference):'')+'</td><td>'+e(usd(p.cents/100))+'</td></tr>').join("");
+  const ledger=money.entries.length?'<section><h2>'+t("Payments received","Abonos registrados")+'</h2><table class="payment-ledger"><thead><tr><th>'+t("Date","Fecha")+'</th><th>'+t("Method / reference","Método / referencia")+'</th><th>'+t("Amount USD","Importe USD")+'</th></tr></thead><tbody>'+summaryRows+'</tbody></table></section>':"";
+  const paymentRef=r.paymentReference||"";
   const compactPrintCSS=prefix=>`
 ${prefix} body{background:white;margin:0;font-size:11px;line-height:1.32}
 ${prefix} .sheet{width:190mm;max-width:none;margin:0 auto;padding:0;box-shadow:none}
@@ -1145,6 +1186,10 @@ tbody th{font-weight:normal;text-align:left}tbody td:nth-child(2){color:var(--mu
 .total-label{font-size:9px;font-weight:bold;text-transform:uppercase;letter-spacing:.08em}
 .total-value{font:bold 27px/1.2 Georgia,'Times New Roman',serif;margin-top:5px;overflow-wrap:anywhere}.total-value small{font:10px Arial,sans-serif}
 .exchange{margin-top:7px;text-align:right;color:var(--muted);font-size:10px}
+.balance-strip{display:grid;grid-template-columns:1fr 1fr;gap:12px;background:var(--pale);padding:8px 12px;border:1px solid var(--line);margin-top:7px}
+.balance-strip strong{display:block;font-size:14px;color:var(--green)}
+.balance-strip span{font-size:9px;letter-spacing:.03em;text-transform:uppercase;color:var(--muted)}
+.payment-ledger th:first-child{width:24%}.payment-ledger th:nth-child(2){width:51%}
 .payment-staff{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin-top:13px;break-inside:avoid}
 .payment-staff section{margin:0}.pay-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .payment-staff .field{padding-top:4px}.payment-staff .field strong{font-size:11.5px}
@@ -1163,7 +1208,7 @@ ${compactPrintCSS("html.fit-measure")}
 html.fit-measure .sheet{zoom:1!important;break-inside:auto}
 </style></head><body><main class="sheet">
 <header class="header"><div class="brand"><div class="wordmark">Monte Carlo</div><div class="brand-sub">${t("Condominiums","Condominios")}</div></div>
-<div class="doc-meta"><h1>${e(title)}</h1><div class="state ${paid?"paid":""}">${e(status)}</div><div class="ref">${t("Reference","Referencia")}: <b>${e(invoiceReference(r))}</b></div><div class="ref">${t("Issue date","Fecha de emisión")}: ${e(stampDate(r.date))}</div></div></header>
+<div class="doc-meta"><h1>${e(title)}</h1><div class="state ${paid?"paid":""}">${e(status)}</div><div class="ref">${t("Reference","Referencia")}: <b>${e(invoiceShortReference(r))}</b></div><div class="ref">${t("Full reference","Ref. completa")}: ${e(invoiceReference(r))}</div><div class="ref">${t("Issue date","Fecha de emisión")}: ${e(stampDate(r.date))}</div></div></header>
 <section><h2>${t("Guest & stay","Cliente y estadía")}</h2><div class="stay-grid">
 ${field(t("Guest","Cliente"),r.clientName)}${field(t("Unit","Unidad"),r.unitNumber?"#"+r.unitNumber:"—")}
 ${field(t("Check-in","Entrada"),dateOnly(r.checkIn))}${field(t("Check-out","Salida"),dateOnly(r.checkOut))}${field(t("Nights","Noches"),nights)}
@@ -1175,11 +1220,13 @@ ${field(t("Consumption (kWh)","Consumo (kWh)"),num(r.consumption),"consumption")
 <section><h2>${t("Charge breakdown","Desglose de cargos")}</h2><table aria-label="${t("Charge breakdown","Desglose de cargos")}"><thead><tr><th scope="col">${t("Description","Concepto")}</th><th scope="col">${t("Calculation","Detalle")}</th><th scope="col">${t("Amount (CRC)","Importe (CRC)")}</th></tr></thead><tbody>
 ${rows.map(([name,basis,amount])=>'<tr><th scope="row">'+e(name)+'</th><td>'+e(basis)+'</td><td>'+e(crc(amount))+'</td></tr>').join("")}
 </tbody></table></section>
-<section><div class="totals"><div class="total primary"><div class="total-label">${paid?t("Total paid · USD","Total pagado · USD"):t("Total due · USD","Total a pagar · USD")}</div><div class="total-value">${e(usd(r.totalUSD))} <small>USD</small></div></div><div class="total secondary"><div class="total-label">${t("Equivalent in colones","Equivalente en colones")}</div><div class="total-value">${e(crc(r.totalColones))} <small>CRC</small></div></div></div>
-<div class="exchange">${t("Exchange rate","Tipo de cambio")}: 1 USD = ${e(crc(r.exchangeRate))}</div></section>
-<div class="payment-staff">${paid?'<section><h2>'+t("Payment","Pago")+'</h2><div class="pay-grid">'+field(t("Payment method","Método de pago"),invoicePaymentMethodLabel(r.paymentMethod))+field(t("Payment date","Fecha de pago"),stampDate(r.paidAt))+'</div></section>':contact||instructions?'<section><h2>'+t("Payment information","Información para el pago")+'</h2>'+(contact?field(t("Billing contact","Contacto de cobro"),contact):"")+(instructions?'<p class="note">'+e(instructions)+'</p>':"")+'</section>':""}
+<section><div class="totals"><div class="total primary"><div class="total-label">${paid?t("Total paid · USD","Total pagado · USD"):partial?t("Invoice total · USD","Total del cobro · USD"):t("Total due · USD","Total a pagar · USD")}</div><div class="total-value">${e(usd(r.totalUSD))} <small>USD</small></div></div><div class="total secondary"><div class="total-label">${t("Equivalent in colones","Equivalente en colones")}</div><div class="total-value">${e(crc(r.totalColones))} <small>CRC</small></div></div></div>
+<div class="exchange">${t("Exchange rate","Tipo de cambio")}: 1 USD = ${e(crc(r.exchangeRate))}${r.exchangeDate?" · "+e(dateOnly(r.exchangeDate)):""}</div>
+${r.workflow!=="draft"?'<div class="balance-strip"><div><span>'+t("Received","Monto recibido")+'</span><strong>'+e(usd(money.receivedUSD))+'</strong></div><div><span>'+t("Outstanding","Saldo pendiente")+'</span><strong>'+e(usd(money.balanceUSD))+'</strong></div></div>':""}</section>
+${ledger}
+<div class="payment-staff">${paid?'<section><h2>'+t("Payment","Pago")+'</h2><div class="pay-grid">'+field(t("Payment method","Método de pago"),money.entries.length>1?t("See payments above","Ver abonos anteriores"):invoicePaymentMethodLabel(r.paymentMethod))+field(t("Payment date","Fecha de pago"),stampDate(r.paidAt))+(paymentRef?field(t("Payment reference","Referencia de pago"),paymentRef):"")+'</div></section>':contact||instructions?'<section><h2>'+t("Payment information","Información para el pago")+'</h2>'+(contact?field(t("Billing contact","Contacto de cobro"),contact):"")+(instructions?'<p class="note">'+e(instructions)+'</p>':"")+'</section>':""}
 <section><h2>${t("Prepared by","Preparado por")}</h2>${field(t("Staff member","Colaborador"),staff)}${job?field(t("Position","Puesto"),job):""}</section></div>
-<footer><span>${t("Monte Carlo Condominiums · Jacó, Costa Rica","Condominios Monte Carlo · Jacó, Costa Rica")}${isReservationEstimate(r)?'<span class="note" style="display:block">'+t("Electricity charge estimate for this stay.","Estimación de electricidad de la estadía.")+'</span>':""}</span><span>${t("Printed on","Impreso el")} ${e(stampDate(printedOn))}</span></footer>
+<footer><span>${t("Monte Carlo Condominiums · Jacó, Costa Rica","Condominios Monte Carlo · Jacó, Costa Rica")}${isReservationEstimate(r)?'<span class="note" style="display:block">'+t("Electricity charge estimate for this stay.","Estimación de electricidad de la estadía.")+'</span>':""}</span><span>${t("Printed on","Impreso el")} ${e(stampDate(printedOn))}${contact?'<div class="note">'+e(contact)+'</div>':""}<div class="note">${t("Thank you for staying with us.","Gracias por hospedarse con nosotros.")}</div></span></footer>
 </main></body></html>`;
 }
 // Fit to the smaller printable area common to Letter and A4, without hiding any fields.
@@ -1451,10 +1498,10 @@ document.getElementById('languageSelect').addEventListener('change',function(){s
 let preferred='es';try{preferred=localStorage.getItem('mc_electricity_lang')||'es'}catch(e){}
 setLanguage(preferred);
 </script>
-<script src="electricity-xlsx.js?v=20260928-2"></script>
-<script src="electricity-features.js?v=20261228-payment-method-1"></script>
+<script src="electricity-xlsx.js?v=20261230-admin-v2-1"></script>
+<script src="electricity-features.js?v=20261230-admin-v2-1"></script>
 <script src="electricity-config.js?v=20260928-2"></script>
-<script src="electricity-cloud.js?v=20261228-payment-method-1"></script>
+<script src="electricity-cloud.js?v=20261230-admin-v2-1"></script>
 <script>
 (function(){
  if(!document.documentElement.classList.contains("embedded")||window.parent===window)return;

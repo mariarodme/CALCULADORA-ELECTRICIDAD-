@@ -31,7 +31,7 @@ function user(id,anon=true,initial={}) {
  auth:{getAuth:()=>({}),onAuthStateChanged:(a,cb)=>{authCB=cb;queueMicrotask(()=>cb(account))},
  signInAnonymously:async()=>{account={uid:id,isAnonymous:true};authCB(account)},GoogleAuthProvider:class{}},
  database:{getDatabase:()=>({}),ref:(db,path)=>path,onValue:(path,cb)=>{listeners.push({path,cb});queueMicrotask(()=>cb(snap(path===".info/connected"?true:get(path))))},
- get:async path=>snap(get(path)),set:async(path,next)=>{if(failNext){failNext=false;throw Error("network");}const rid=path.split("/").at(-1);assert(permitted(account.uid,get(path),next,rid));backend.electricityPublic.records[rid]=copy(next);emit()},
+ get:async path=>{if(path==="electricitySettings")throw Error("permission denied");return snap(get(path))},set:async(path,next)=>{if(failNext){failNext=false;throw Error("network");}const rid=path.split("/").at(-1);assert(permitted(account.uid,get(path),next,rid));backend.electricityPublic.records[rid]=copy(next);emit()},
  remove:async path=>{const rid=path.split("/").at(-1);assert(permitted(account.uid,get(path),null,rid));delete backend.electricityPublic.records[rid];emit()},
  runTransaction:async(path,fn)=>{const old=get(path),next=fn(copy(old)),rid=path.split("/").at(-1);if(next===undefined)return {committed:false,snapshot:snap(old)};assert(permitted(account.uid,old,next,rid));backend.electricityPublic.records[rid]=copy(next);emit();return {committed:true,snapshot:snap(next)}}}};
  const window={ELECTRICITY_FIREBASE:{apiKey:"test",databaseURL:"mock"},electricityHistory:{refresh(){}}};

@@ -83,7 +83,7 @@
       `<dimension ref="A1:${lastColumn}${Math.max(4, allRows.length)}"/>` +
       `<sheetViews><sheetView workbookViewId="0"><pane ySplit="4" topLeftCell="A5" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A5" sqref="A5"/></sheetView></sheetViews>` +
       `<sheetFormatPr baseColWidth="8" defaultRowHeight="15"/>` +
-      `<cols>${[16, 33, 28, 43, 17, 31, 18, 24, 54].slice(0, headings.length).map((width, i) =>
+      `<cols>${[25, 30, 12, 14, 15, 18, 15, 19, 16, 24, 24, 16, 16, 32, 20, 23, 23].slice(0, headings.length).map((width, i) =>
         `<col min="${i + 1}" max="${i + 1}" width="${width}" customWidth="1"/>`).join("")}</cols>` +
       `<sheetData>${sheetRows}</sheetData>` +
       `<autoFilter ref="A4:${lastColumn}${Math.max(4, allRows.length)}"/>` +

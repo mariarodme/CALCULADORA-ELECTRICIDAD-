@@ -17,14 +17,14 @@
     renderTheme();
   };
   function paymentStage(record){
-    return record.workflow==="draft"?"draft":record.status==="paid"?"paid":record.status==="sent"?"sent":"pending";
+    return record.workflow==="draft"?"draft":invoicePaymentSummary(record).paid?"paid":invoicePaymentSummary(record).partial?"partial":record.status==="sent"?"sent":"pending";
   }
   function paymentLabel(status){
-    return ({draft:tr("Draft","Borrador"),pending:tr("Pending","Pendiente"),sent:tr("Sent","Enviada"),paid:tr("Paid","Pagada")})[status]||tr("Pending","Pendiente");
+    return ({draft:tr("Draft","Borrador"),pending:tr("Pending","Pendiente"),sent:tr("Sent","Enviada"),paid:tr("Paid","Pagada"),partial:tr("Partial payment","Pago parcial")})[status]||tr("Pending","Pendiente");
   }
   let editingId = null;
   let activeRecord = null;
-  let previewRecord = null;
+  let previewRecord = null, previewBaseVersion="";
   const paymentDrafts=new Map();
   const originalClearForm = clearForm;
 
@@ -38,7 +38,7 @@
     } catch { return []; }
   }
   const isClosure = (item) => item?.kind === "month-close" && /^\d{4}-\d{2}$/.test(item.month || "");
-  const rawHistory = () => read(storageKey());
+  const rawHistory = () => window.electricCloud?.historyReady ? read(storageKey()) : [];
   const closures = () => rawHistory().filter(isClosure);
   const monthOf = (item) => String(item.checkOut || item.checkIn || "").slice(0,7);
   const isClosed = (month) => closures().some((item) => item.month === month);
@@ -56,7 +56,7 @@
       if (!window.electricCloud?.uid) return;
       writeAll(records);
     },
-    refresh() { renderHistory(); renderOverview(); updateCloudControls(); },
+    refresh() { if(window.electricCloud?.requiresLogin&&activeRecord&&editingId!==null){editingId=null;activeRecord=null;previewRecord=null;$("resultPanel").classList.remove("visible");} renderHistory(); renderOverview(); updateCloudControls(); },
   };
 
   const mount = document.createElement("div");
@@ -70,7 +70,7 @@
        <p class="workflow-note" id="publicPreviewNotice"></p>
       <div class="preview-actions"><button type="button" class="btn-secondary" id="previewBack"></button>
         <button type="button" class="btn-secondary" id="previewDraft"></button>
-        <button type="button" class="btn-primary" id="previewSave"></button></div>
+        <button type="button" class="btn-primary" id="previewSave"></button><button type="button" class="btn-primary" id="previewEstimate" hidden></button></div>
     </dialog>`;
   document.querySelector(".actions").before(mount.children[0]);
   const publicNotice=document.createElement("p"); publicNotice.className="workflow-note"; publicNotice.id="publicInvoiceNotice";
@@ -85,6 +85,8 @@
     <div class="report-tools">
       <div><strong id="reportHeading"></strong><p id="reportHint"></p></div>
       <button type="button" class="btn-download" id="downloadMonthly"></button>
+      <button type="button" class="btn-secondary" id="downloadBackup" hidden></button>
+      <button type="button" class="btn-secondary" id="downloadVersions" hidden></button>
     </div>
     <section class="cloud-tools">
       <div><strong id="cloudHeading"></strong><p id="electricCloudStatus" role="status" aria-live="polite"></p></div>
@@ -93,11 +95,103 @@
         <button type="button" class="btn-secondary" id="electricImport" hidden></button>
         <button type="button" class="btn-secondary" id="electricLogout" hidden></button>
       </div>
-    </section>`);
+    </section>
+    <section id="administrationControls" class="cloud-tools" hidden>
+      <div><strong id="adminHeading"></strong><p id="adminHint" role="status"></p><p id="adminAccount" class="admin-account"></p></div>
+      <label><span id="adminOperatorLabel"></span><select id="adminOperator"></select></label>
+    </section>
+    <dialog id="paymentDialog" class="invoice-preview" aria-labelledby="paymentDialogTitle">
+      <div class="preview-head"><div><small id="paymentDialogRef"></small><h2 id="paymentDialogTitle"></h2></div><button id="paymentDialogClose" class="preview-close" type="button" aria-label="Close / Cerrar">×</button></div>
+      <p id="paymentDialogBalance" class="workflow-note"></p>
+      <form id="paymentForm"><div class="admin-payment-grid">
+       <label><span id="payAmountLabel"></span><input type="number" id="payAmount" min="0.01" step="0.01" required></label>
+       <label><span id="payDateLabel"></span><input type="date" id="payDate" required></label>
+       <label><span id="payMethodLabel"></span><select id="payMethod" required></select></label>
+       <label><span id="payReferenceLabel"></span><input id="payReference" type="text" maxlength="120" autocomplete="off"></label>
+      </div><p id="paySafetyHint" class="field-feedback"></p>
+      <div class="preview-actions"><button id="payCancel" type="button" class="btn-secondary"></button><button id="paySubmit" type="submit" class="btn-primary"></button></div></form>
+    </dialog>`);
 
   function formatAmount(n,digits=2){return Number(n).toLocaleString(tr("en-US","es-CR"),{minimumFractionDigits:digits,maximumFractionDigits:digits});}
   function formatUSD(n){return "$"+formatAmount(n);}
   function formatCRC(n){return "₡"+formatAmount(n);}
+  function localDate(){return new Date().toLocaleDateString("sv-SE",{timeZone:"America/Costa_Rica"});}
+  function operator(){
+    return $("adminOperator")?.value || window.electricCloud?.displayName || $("preparedName")?.value.trim() || "";
+  }
+  const canAdminSave=()=>!!window.electricCloud?.schemaV2;
+  function adminAudit(record,original,who){
+    if(!canAdminSave())return record;
+    return {...record,createdBy:original?.createdBy||original?.preparedName||who||"",updatedBy:who||""};
+  }
+  function downloadJSON(value,name){
+    const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:"application/json"}));
+    const a=document.createElement("a");a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+  }
+  $("downloadBackup").onclick=()=>{
+    if(!window.electricCloud?.historyReady)return;
+    downloadJSON({format:"monte-carlo-electricity-backup-v2",exportedAt:new Date().toISOString(),records:rawHistory()},"Respaldo_Electricidad_"+localDate()+".json");
+  };
+  $("downloadVersions").onclick=async()=>{
+    if(!window.electricCloud?.admin)return;
+    try{const versions=await window.electricCloud.downloadBackups();downloadJSON({format:"monte-carlo-version-history-v2",exportedAt:new Date().toISOString(),versions},"Versiones_Electricidad_"+localDate()+".json");}
+    catch{error("Could not download the backups.","No se pudieron descargar los respaldos.");}
+  };
+  let paymentRecordId=null,legacyReferenceOnly=false;
+  function showPaymentDialog(r,referenceOnly=false){
+    if(!window.electricCloud?.schemaV2||!window.electricCloud?.canEdit(r)||isClosed(monthOf(r)))return;
+    paymentRecordId=String(r.id);legacyReferenceOnly=referenceOnly;
+    const b=invoicePaymentSummary(r);
+    $("paymentDialogTitle").textContent=referenceOnly?tr("Payment reference","Referencia de pago"):tr("Record payment","Registrar abono / pago");
+    $("paymentDialogRef").textContent=invoiceShortReference(r);
+    $("paymentDialogBalance").textContent=tr("Outstanding: ","Saldo pendiente: ")+formatUSD(b.balanceUSD);
+    $("payAmount").value=referenceOnly?formatAmount(b.totalCents/100,2):String(b.balanceCents/100);
+    $("payAmount").max=String(b.balanceCents/100);
+    $("payDate").value=r.paidAt||localDate();
+    $("payMethod").replaceChildren(new Option(tr("Select payment method","Seleccioná el método"),""),...invoicePaymentMethods().map(([v,l])=>new Option(l,v)));
+    $("payMethod").value=invoicePaymentMethodValid(r.paymentMethod)?r.paymentMethod:"";
+    $("payReference").value=referenceOnly?(r.paymentReference||""):"";
+    for(const id of ["payAmount","payDate","payMethod"]) {$(id).disabled=referenceOnly;$(id).closest("label").hidden=referenceOnly;}
+    $("payAmount").value=referenceOnly?"":String(b.balanceCents/100);
+    $("paymentDialog").showModal();
+  }
+  $("paymentDialogClose").onclick=$("payCancel").onclick=()=>$("paymentDialog").close();
+  $("paymentForm").onsubmit=event=>{
+    event.preventDefault();
+    const r=getHistory().find(x=>String(x.id)===paymentRecordId);
+    if(!r||!window.electricCloud?.schemaV2||!window.electricCloud?.canEdit(r)||isClosed(monthOf(r)))return;
+    const who=operator();
+    if(!who){error("Select the staff member first.","Seleccioná quién registra el pago en Control administrativo.","adminOperator");return}
+    const amount=Number($("payAmount").value),cents=Math.round(amount*100);
+    const reference=$("payReference").value.trim();
+    if(/(?:\d[ -]?){13,19}/.test(reference)){error("Do not enter card or bank account numbers.","No ingresés números de tarjeta ni de cuenta bancaria.","payReference");return}
+    if(legacyReferenceOnly){updateRecord(r.id,{paymentReference:reference},who);$("paymentDialog").close();return;}
+    const next=invoiceAddPayment(r,{cents,date:$("payDate").value,method:$("payMethod").value,reference,by:who,id:crypto.randomUUID?.()||String(Date.now())});
+    if(!next||!Number.isFinite(amount)||Math.abs(amount*100-cents)>0.000001){error("Enter a valid amount up to the balance and select the date and method.","Ingresá un monto válido hasta el saldo, elegí fecha y método.");return}
+    if(!confirm(tr("Record "+formatUSD(cents/100)+" as received? This does not charge the guest.","¿Registrar "+formatUSD(cents/100)+" como recibido? Esto no realiza ningún cargo al huésped.")))return;
+    updateRecord(r.id,next,who);$("paymentDialog").close();
+  };
+  function updateAdminControls(){
+    const c=window.electricCloud;
+    $("administrationControls").hidden=false;
+    $("adminHeading").textContent=tr("Administration","Control administrativo");
+    $("adminOperatorLabel").textContent=tr("Staff member recording changes","Quién registra los cambios");
+    const select=$("adminOperator");const value=select.value||localStorage.getItem("mc_electricity_operator")||"";
+    const names=[...new Set(["Beatriz","Karen","Cristian",c?.displayName].filter(Boolean))];
+    select.replaceChildren(new Option(tr("Select staff member","Seleccioná colaborador"),""),...names.map(n=>new Option(n,n)));
+    select.value=names.includes(value)?value:"";
+    $("adminHint").textContent=c?.schemaV2?tr("Payments, references and automatic recovery copies are enabled.","Abonos, referencias y respaldos automáticos habilitados."):tr("Advanced payments and cloud backups require the new Firebase rules.","Los abonos y respaldos en la nube requieren las nuevas reglas de Firebase.");
+    $("adminAccount").textContent=c?.uid&&!c?.anonymous?tr("Account UID: ","UID de la cuenta: ")+c.uid:"";
+    $("downloadBackup").hidden=!c?.historyReady;
+    $("downloadVersions").hidden=!c?.schemaV2||!c?.admin;
+    $("downloadBackup").textContent=tr("Download backup","Descargar respaldo");
+    $("downloadVersions").textContent=tr("Download change history","Descargar versiones");
+    $("previewDraft").hidden=c?.readyForSave===false;
+    $("previewSave").hidden=c?.readyForSave===false;
+    $("previewEstimate").hidden=c?.readyForSave!==false;
+  }
+  $("adminOperator").onchange=()=>{localStorage.setItem("mc_electricity_operator",$("adminOperator").value)};
+
   function syncStaffQuick(){
     const name=$("preparedName").value.trim().toLowerCase();
     document.querySelectorAll(".staff-quick button[data-staff]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.staff.toLowerCase()===name)));
@@ -308,6 +402,14 @@
   }
   function localeUI() {
     renderTheme();
+    $("exchangeDateLabel").textContent=tr("Exchange rate date","Fecha del tipo de cambio");
+    $("payAmountLabel").textContent=tr("Received (USD)","Monto recibido (USD)");
+    $("payDateLabel").textContent=tr("Payment date","Fecha de pago");
+    $("payMethodLabel").textContent=tr("Payment method","Método de pago");
+    $("payReferenceLabel").textContent=tr("Transaction reference (optional)","Referencia de transacción (opcional)");
+    $("paySafetyHint").textContent=tr("Record a payment already received. Any reference you save in the public history is visible to others. Never enter card or account numbers.","Registrá un pago ya recibido. La referencia guardada en el historial público será visible para otros. Nunca ingresés números de tarjeta ni de cuenta bancaria.");
+    $("payCancel").textContent=tr("Cancel","Cancelar");$("paySubmit").textContent=tr("Save payment","Guardar pago");
+    $("previewEstimate").textContent=tr("View estimate without saving","Ver estimación sin guardar");
     $("historySearchLabel").textContent = tr("Search client, unit or reference", "Buscar cliente, unidad o referencia");
     $("historySearch").placeholder = tr("Name, unit or reference", "Nombre, unidad o referencia");
     $("historyMonthLabel").textContent = tr("Month", "Mes");
@@ -318,6 +420,7 @@
       ["draft", tr("Draft", "Borrador")],
       ["pending", tr("Pending", "Pendiente")],
       ["sent", tr("Sent", "Enviado")],
+      ["partial",tr("Partial payment","Pago parcial")],
       ["paid", tr("Paid", "Pagado")],
     ].map(([value, label]) => `<option value="${value}">${label}</option>`).join("");
     $("historyStatus").value = selected;
@@ -342,6 +445,12 @@
   function updateCloudControls() {
     const cloud = window.electricCloud;
     const signed = !!cloud?.uid && !cloud?.anonymous;
+    const privateMode=!!cloud?.privateMode;
+    $("cloudHeading").textContent=privateMode?tr("Staff history","Historial del personal"):tr("Public history","Historial público");
+    $("publicInvoiceNotice").textContent=privateMode?tr("The calculator is public. Only authorized staff can save or view shared invoices.","La calculadora es pública. Solo el personal autorizado puede guardar o consultar cobros."):tr("Public invoices: anyone can see saved billing information.","Facturas públicas: cualquier persona puede consultar los datos guardados.");
+    $("publicPreviewNotice").textContent=privateMode?tr("Saved invoices are available only to authorized staff.","Los cobros guardados solo están disponibles para el personal autorizado."):tr("Saving this invoice makes its billing details publicly visible.","Al guardar, los datos de este cobro serán públicos.");
+    $("electricLogin").textContent=privateMode?tr("Sign in with Google","Ingresar con Google"):tr("Sign in with Google to recover old invoices","Entrar con Google para recuperar facturas anteriores");
+    updateAdminControls();
     const badge=$("headerCloudStatus");
     let state="connecting",label=tr("Connecting…","Conectando…");
     if(cloud?.localPending){state="pending";label=tr("Sync pending","Por sincronizar");}
@@ -349,7 +458,7 @@
     else if(cloud?.status){state="offline";label=tr("No connection","Sin conexión");}
     badge.hidden=state==="connected"||state==="connecting";
     badge.dataset.state=state;badge.textContent=badge.hidden?"":label;badge.title=badge.hidden?"":(cloud?.status||label);
-    $("historyStorage").textContent = cloud?.connected
+    $("historyStorage").textContent = privateMode?tr("Only authorized personnel can access the history.","Solo el personal autorizado puede consultar el historial.") : cloud?.connected
       ? tr("This history is public. Anyone can view invoices saved in Firebase.",
           "Este historial es público. Cualquier persona puede consultar las facturas guardadas en Firebase.")
       : tr("Public history is not connected. The displayed information may be out of date.",
@@ -359,7 +468,7 @@
       : tr("Publish previous invoices", "Publicar facturas anteriores");
     $("electricLogin").hidden = signed;
     $("electricLogout").hidden = !signed;
-    $("electricImport").hidden = !cloud?.uid || !cloud?.connected || (!cloud?.localPending && !cloud?.importable()?.length);
+    $("electricImport").hidden = !cloud?.historyReady || !cloud?.uid || !cloud?.connected || (!cloud?.localPending && !cloud?.importable()?.length);
     document.querySelector(".history-head .btn-danger").hidden=true;
     if (!cloud?.status) $("electricCloudStatus").textContent =
       tr("Public history is loading. Google sign-in is optional for recovering private invoices.",
@@ -382,7 +491,8 @@
   for (const id of ["billingContact","paymentInstructions"]) $(id).addEventListener("change",saveInvoiceSettings);
   $("billingContact").value = invoiceSettings().contact || "";
   $("paymentInstructions").value = invoiceSettings().instructions || "";
-  $("overviewMonth").value = new Date().toISOString().slice(0,7);
+  $("exchangeDate").value=localDate();
+  $("overviewMonth").value = localDate().slice(0,7);
   $("overviewMonth").addEventListener("change",renderOverview);
   $("overviewNew").onclick = () => showPage("calculator",document.querySelector('.tab-btn[onclick*="calculator"]'));
   $("overviewHistory").onclick = () => showPage("history",document.querySelector('.tab-btn[onclick*="history"]'));
@@ -465,14 +575,16 @@
       error("Check the readings and exchange rate.","Revisá las lecturas y el tipo de cambio.");return null;
     }
     return {
+      ...(previous||{}),
       id: previous?.id ?? ((globalThis.crypto?.randomUUID?.() || String(Date.now()))+"-estimate26"),
       ownerUid: previous?.ownerUid || window.electricCloud?.uid || "",
       clientName, unitNumber, checkIn, checkOut, prevReading, currReading,
       rateColones, exchangeRate, vatRate, consumption, subtotalColones, vatAmount,
+      ...(canAdminSave()&&$("exchangeDate").value?{exchangeDate:$("exchangeDate").value}:{}),
       totalColones, totalUSD,
       preparedName: $("preparedName").value.trim(), preparedTitle: $("preparedTitle").value.trim(),
       status: previous?.status || "pending", paidAt: previous?.paidAt || "",
-      ...(previous?.status==="paid"&&invoicePaymentMethodValid(previous.paymentMethod)?{paymentMethod:previous.paymentMethod}:{}),
+      ...(invoicePaymentMethodValid(previous?.paymentMethod)?{paymentMethod:previous.paymentMethod}:{}),
       workflow: previous?.workflow || "issued",
       paymentInstructions: previous?.paymentInstructions ?? invoiceSettings().instructions ?? "",
       billingContact: previous?.billingContact ?? invoiceSettings().contact ?? "",
@@ -494,7 +606,7 @@
   }
   calculate = function () {
     const record = makeDraft(); if (!record) return;
-    previewRecord = record;
+    previewRecord = record;previewBaseVersion=String(previousInvoice()?.updatedAt||previousInvoice()?.date||"");
     $("previewEyebrow").textContent = tr("REVIEW BEFORE SAVING", "REVISÁ ANTES DE GUARDAR");
     $("previewTitle").textContent = tr("Invoice preview", "Vista previa del cobro");
     $("previewBack").textContent = tr("Back to form", "Volver al formulario");
@@ -528,19 +640,23 @@
   });
   function savePreview(asDraft) {
     if (!previewRecord) return;
+    if(!window.electricCloud?.readyForSave){error("Sign in with an authorized account to save.","Ingresá con una cuenta autorizada para guardar.");return;}
     if (editingId != null && !window.electricCloud?.canEdit(getHistory().find(r=>String(r.id)===String(editingId)))) {
       error("Only the author or an administrator can edit this invoice.", "Solo quien creó el cobro o un administrador puede editarlo."); return;
     }
-    const item = {...previewRecord, workflow:asDraft ? "draft" : "issued"};
+    const who=operator()||previewRecord.preparedName;
+    if(canAdminSave()&&!who){error("Enter the staff member preparing the invoice.","Ingresá el nombre de quien prepara el cobro.","preparedName");return;}
+    const item = adminAudit({...previewRecord, workflow:asDraft ? "draft" : "issued"},previousInvoice(),who);
     if (isClosed(monthOf(item))) {
       error("This month is closed. Reopen it before saving.", "Este mes está cerrado. Reabrilo antes de guardar.");
       return;
     }
     if(!approveDuplicate(item))return;
+    if(editingId!==null&&String(previousInvoice()?.updatedAt||previousInvoice()?.date||"")!==previewBaseVersion){error("This invoice changed. Reopen it to edit the latest version.","El cobro cambió. Volvé a abrirlo para editar la versión más reciente.");return;}
     const history = getHistory().filter((r) => String(r.id) !== String(item.id));
     history.unshift(item);
     write(history);
-    window.electricCloud?.change({kind:"upsert", record:item});
+    window.electricCloud?.change({kind:"upsert", record:item, ...(canAdminSave()?{expectedVersion:previewBaseVersion}:{})});
     activeRecord = item; previewRecord = null; editingId = null;
     $("invoicePreview").close();
     $("workflowNote").hidden = true;
@@ -558,16 +674,17 @@
   }
   $("previewSave").onclick = () => savePreview(false);
   $("previewDraft").onclick = () => savePreview(true);
+  $("previewEstimate").onclick=()=>{if(!previewRecord)return;activeRecord={...previewRecord,workflow:"issued"};previewRecord=null;$("invoicePreview").close();renderResult(activeRecord);$("resultPanel").classList.add("visible");$("resultPanel").scrollIntoView({behavior:"smooth",block:"start"});};
   buildCurrentRecord = () => activeRecord;
   clearForm = function () {
     originalClearForm();
-    editingId = null; activeRecord = null; previewRecord = null;
+    editingId = null; activeRecord = null; previewRecord = null;$("exchangeDate").value=localDate();
     $("workflowNote").hidden = true;
     syncRateFields();
   };
 
   function renderResult(r) {
-    $("rInvoiceReference").textContent=tr("Reference: ","Referencia: ")+invoiceReference(r);
+    $("rInvoiceReference").textContent=tr("Reference: ","Referencia: ")+invoiceShortReference(r);$("rInvoiceReference").title=invoiceReference(r);
     $("rClientName").textContent = r.clientName;
     $("rUnit").textContent = r.unitNumber;
     $("rPeriod").textContent = formatDate(r.checkIn) + " – " + formatDate(r.checkOut);
@@ -587,7 +704,8 @@
     if (!r) return;
     if (!window.electricCloud?.canEdit(r)) { error("This invoice belongs to another user.", "Esta factura pertenece a otro usuario."); return; }
     if (isClosed(monthOf(r))) { error("This month is closed.", "Este mes está cerrado."); return; }
-    editingId = r.id; activeRecord = null;
+    if(invoicePaymentSummary(r).receivedCents>0){error("Invoices with recorded payments cannot be recalculated.","Los cobros con pagos registrados no se pueden recalcular.");return;}
+    editingId = r.id; activeRecord = null;$("exchangeDate").value=r.exchangeDate||"";
     for (const key of ["clientName","unitNumber","checkIn","checkOut","prevReading","currReading",
                        "rateColones","exchangeRate","vatRate","preparedName","preparedTitle"]) {
       if ($(key)) $(key).value = r[key] ?? "";
@@ -602,7 +720,7 @@
   }
   function duplicateRecord(id) {
     const r=getHistory().find((item)=>String(item.id)===String(id)); if (!r) return;
-    editingId=null;activeRecord=null;previewRecord=null;
+    editingId=null;activeRecord=null;previewRecord=null;$("exchangeDate").value=localDate();
     for (const key of ["clientName","unitNumber","rateColones","exchangeRate","vatRate","preparedName","preparedTitle"]) {
       if ($(key)) $(key).value=r[key]??"";
     }
@@ -623,19 +741,20 @@
       "¿Emitir esta factura? Podrás editarla mientras el mes siga abierto."))) return;
     updateRecord(id,{workflow:"issued"});
   }
-  function updateRecord(id, patch) {
+  function updateRecord(id, patch, who=operator()) {
     const current = getHistory();
     const old = current.find((r) => String(r.id) === String(id)); if (!old || !window.electricCloud?.canEdit(old)) return;
     if (isClosed(monthOf(old))) { error("This month is closed.", "Este mes está cerrado."); return; }
-    const record = {...old, ...patch, updatedAt:new Date().toISOString()};
-    if(record.status!=="paid"||!invoicePaymentMethodValid(record.paymentMethod))delete record.paymentMethod;
+    const record = adminAudit({...old, ...patch, updatedAt:new Date().toISOString()},old,who||old.preparedName);
+    if((!invoicePaymentSummary(record).receivedCents&&record.status!=="paid")||!invoicePaymentMethodValid(record.paymentMethod))delete record.paymentMethod;
     write(current.map((r) => String(r.id) === String(id) ? record : r));
-    window.electricCloud?.change({kind:"upsert", record});
+    window.electricCloud?.change({kind:"upsert", record, ...(canAdminSave()?{expectedVersion:String(old.updatedAt||old.date||"")}:{})});
   }
   deleteHistoryItem = function (id) {
     const item=getHistory().find((r)=>String(r.id)===String(id));
     if (!item || !window.electricCloud?.canEdit(item)) return;
     if (item && isClosed(monthOf(item))) { error("This month is closed.", "Este mes está cerrado."); return; }
+    if(invoicePaymentSummary(item).receivedCents>0){error("Invoices with recorded payments cannot be deleted.","Los cobros con pagos registrados no se pueden eliminar.");return;}
     if (!confirm(tr("Delete this invoice?","¿Eliminar esta factura?"))) return;
     write(getHistory().filter((r) => String(r.id) !== String(id)));
     window.electricCloud?.change({kind:"delete", id});
@@ -651,9 +770,9 @@
     const previousRows=all.filter(r=>monthOf(r)===series[0]?.month);
     renderMonthStats(rows,previousRows);renderTrend(all,month);
     const draft=rows.filter((r)=>r.workflow==="draft");
-    const pending=rows.filter((r)=>r.workflow!=="draft" && (r.status||"pending")==="pending");
-    const sent=rows.filter((r)=>r.workflow!=="draft" && r.status==="sent");
-    const paid=rows.filter((r)=>r.workflow!=="draft" && r.status==="paid");
+    const pending=rows.filter((r)=>["pending","partial"].includes(paymentStage(r)));
+    const sent=rows.filter((r)=>paymentStage(r)==="sent");
+    const paid=rows.filter((r)=>paymentStage(r)==="paid");
     const cards=$("overviewCards");if(!cards)return;
     $("overviewTitle").textContent=tr("Electricity overview","Resumen de electricidad");
     $("overviewSubtitle").textContent=tr("Invoices and tasks for the selected month.","Facturas y tareas del mes seleccionado.");
@@ -666,8 +785,8 @@
     $("invoiceSettingsTitle").textContent=tr("PDF design and invoice details","Diseño y datos de la factura PDF");
     $("billingContactLabel").textContent=tr("Billing contact","Contacto de cobros");
     $("paymentInstructionsLabel").textContent=tr("Payment instructions","Instrucciones de pago");
-    $("invoiceSettingsHint").textContent=tr("These defaults are saved in this browser and copied into each new invoice.",
-      "Estos datos se guardan en este navegador y se copian a cada factura nueva.");
+    $("invoiceSettingsHint").textContent=tr("Contact and payment instructions are saved in this browser and used when printing.",
+      "El contacto y las instrucciones se guardan en este navegador y se usan al imprimir.");
     const items=[
       [tr("Drafts","Borradores"),draft.length,"draft"],
       [tr("Pending","Pendientes"),pending.length,"pending"],
@@ -694,7 +813,7 @@
     for(const item of open){
       const button=document.createElement("button");button.type="button";button.className="overview-task";
       const title=document.createElement("strong");title.textContent=(item.clientName||"—")+" · #"+(item.unitNumber||"—");
-      const meta=document.createElement("span");meta.textContent=(item.workflow==="draft"?tr("Draft","Borrador"):item.status==="sent"?tr("Sent","Enviado"):tr("Pending","Pendiente"))+" · $"+Number(item.totalUSD||0).toFixed(2);
+      const meta=document.createElement("span");meta.textContent=(item.workflow==="draft"?tr("Draft","Borrador"):item.status==="sent"?tr("Sent","Enviado"):tr("Pending","Pendiente"))+" · $"+invoicePaymentSummary(item).balanceUSD.toFixed(2);
       button.append(title,meta);button.onclick=()=>{
         $("historyMonth").value=month;$("historyStatus").value="";
         showPage("history",document.querySelector('.tab-btn[onclick*="history"]'));renderHistory();
@@ -732,7 +851,7 @@
     }
   };
   function publishForUnified() {
-    if (window.parent === window || new URLSearchParams(location.search).get("embed") !== "1") return;
+    if (window.electricCloud?.privateMode || window.parent === window || new URLSearchParams(location.search).get("embed") !== "1") return;
     const records = getHistory().map((r) => ({
       id:String(r.id), clientName:String(r.clientName||""), unitNumber:String(r.unitNumber||""),
       checkIn:String(r.checkIn||""), checkOut:String(r.checkOut||""),
@@ -748,9 +867,9 @@
     const month = $("historyMonth").value;
     const status = $("historyStatus").value;
     const filtered = all.filter((r) =>
-      (!search || [r.clientName,r.unitNumber,invoiceReference(r)].some((value) => String(value || "").toLocaleLowerCase().includes(search))) &&
+      (!search || invoiceReferenceMatches(r,search)) &&
       (!month || (r.checkOut || r.checkIn || "").startsWith(month)) &&
-      (!status || (status === "draft" ? r.workflow === "draft" : r.workflow !== "draft" && (r.status || "pending") === status)));
+      (!status || paymentStage(r)===status || status==="pending"&&paymentStage(r)==="partial"));
     $("historyCount").textContent = tr(`${filtered.length} of ${all.length} invoices`, `${filtered.length} de ${all.length} facturas`);
     const list = $("historyList");
     list.replaceChildren();
@@ -771,7 +890,7 @@
       name.textContent = `${r.clientName || "—"} · #${r.unitNumber || "—"}`;
       const date = document.createElement("div"); date.className = "history-item-date";
       date.textContent = tr("Stay", "Estadía") + ": " + formatDate(r.checkIn) + " – " + formatDate(r.checkOut);
-      const reference=document.createElement("div");reference.className="invoice-reference";reference.textContent=invoiceReference(r);
+      const reference=document.createElement("div");reference.className="invoice-reference";reference.textContent=invoiceShortReference(r);reference.title=invoiceReference(r);
       identity.append(name,date,reference);
       const badges=document.createElement("div");badges.className="invoice-badges";
       const stage=document.createElement("span");stage.className="payment-badge";stage.dataset.stage=paymentStage(r);stage.textContent=paymentLabel(paymentStage(r));
@@ -788,9 +907,20 @@
         previewRow(tr("Generated", "Generada"), new Date(r.date || Date.now()).toLocaleDateString(getLanguage()==="es"?"es-CR":"en-US"))
       );
       if(r.preparedName)details.append(previewRow(tr("Prepared by","Preparado por"),r.preparedName));
-      if(r.status==="paid")details.append(previewRow(tr("Payment method","Método de pago"),invoicePaymentMethodLabel(r.paymentMethod)));
+      const money=invoicePaymentSummary(r);
+      if(money.paid)details.append(previewRow(tr("Payment method","Método de pago"),invoicePaymentMethodLabel(r.paymentMethod)));
+      if(r.exchangeDate)details.append(previewRow(tr("Rate date","Fecha del tipo de cambio"),formatDate(r.exchangeDate)));
+      if(r.createdBy||r.preparedName)details.append(previewRow(tr("Created by","Creado por"),r.createdBy||r.preparedName));
+      if(r.updatedBy)details.append(previewRow(tr("Last change by","Último cambio por"),r.updatedBy+" · "+new Date(r.updatedAt).toLocaleString(tr("en-US","es-CR"),{timeZone:"America/Costa_Rica"})));
+      if(r.paymentReference)details.append(previewRow(tr("Payment reference","Referencia de pago"),r.paymentReference));
+      if(r.workflow!=="draft"){
+        details.append(previewRow(tr("Received","Monto recibido"),formatUSD(money.receivedUSD)),previewRow(tr("Outstanding","Saldo pendiente"),formatUSD(money.balanceUSD)));
+        if(money.entries.length){const panel=document.createElement("details");panel.className="payment-ledger-history";const heading=document.createElement("summary");heading.textContent=tr("Recorded payments","Abonos registrados")+" ("+money.entries.length+")";panel.append(heading);
+        for(const p of money.entries){const row=document.createElement("div");row.className="ledger-row";row.textContent=[formatDate(p.date),formatUSD(p.cents/100),invoicePaymentMethodLabel(p.method),p.reference,p.by].filter(Boolean).join(" · ");panel.append(row)}details.append(panel);}
+      }
       const editable=!!window.electricCloud?.canEdit(r) && !isClosed(monthOf(r));
       const payment = document.createElement("div"); payment.className = "payment-controls";
+      if(!canAdminSave()&&!money.entries.length){
       const statusLabel = document.createElement("label"); statusLabel.textContent = tr("Payment status", "Estado del cobro");
       const statusSelect = document.createElement("select");
       [["pending",tr("Pending","Pendiente")],["sent",tr("Sent","Enviado")],["paid",tr("Paid","Pagado")]]
@@ -841,15 +971,20 @@
       if(editable&&r.workflow!=="draft"&&r.status!=="paid"){
         const hint=document.createElement("p");hint.className="payment-method-hint";hint.textContent=tr("Select a payment date and method, then mark Paid.","Elegí la fecha y el método de pago; luego marcá Pagado.");payment.append(hint);
       }
+      } else if(editable&&r.workflow!=="draft"&&canAdminSave()){
+        const info=document.createElement("p");info.className="payment-method-hint";info.textContent=money.paid?tr("Payment complete.","Pago registrado por completo."):tr("Record a full or partial payment using the button below.","Registrá un abono o el pago completo con el botón de abajo.");payment.append(info);
+      }
       const actions = document.createElement("div"); actions.className = "history-actions";
       const button = (label,cls,fn) => {const b=document.createElement("button");b.type="button";b.className=cls;b.textContent=label;b.onclick=fn;actions.append(b)};
       if (editable) {
-        button(tr("Edit","Editar"),"btn-secondary",()=>editRecord(r.id));
+        if(!money.receivedCents)button(tr("Edit","Editar"),"btn-secondary",()=>editRecord(r.id));
+        if(canAdminSave()&&r.workflow!=="draft"&&!money.paid){button(tr("Record payment","Registrar abono / pago"),"btn-primary",()=>showPaymentDialog(r));if(r.status!=="sent")button(tr("Mark sent","Marcar enviado"),"btn-secondary",()=>updateRecord(r.id,{status:"sent"}));}
+        if(canAdminSave()&&r.workflow!=="draft"&&money.paid&&!money.entries.length)button(tr("Payment reference","Referencia de pago"),"btn-secondary",()=>showPaymentDialog(r,true));
         if (r.workflow === "draft") button(tr("Issue invoice","Emitir factura"),"btn-primary",()=>issueDraft(r.id));
       }
       button(tr("Duplicate","Duplicar"),"btn-secondary",()=>duplicateRecord(r.id));
       if (r.workflow !== "draft") button(tr("Print / PDF","Imprimir / PDF"),"btn-primary",()=>generatePrint(r,r.preparedName||"",r.preparedTitle||""));
-      if (editable) button(tr("Delete","Eliminar"),"btn-danger",()=>deleteHistoryItem(r.id));
+      if (editable&&!money.receivedCents) button(tr("Delete","Eliminar"),"btn-danger",()=>deleteHistoryItem(r.id));
       article.append(head,details,payment,actions); list.append(article);
     });
   };
@@ -861,13 +996,13 @@
       .map((r) => [r.checkIn+" – "+r.checkOut,r.clientName,r.unitNumber,
         Number(r.consumption||0).toFixed(2),Number(r.rateColones||0).toFixed(2),
         Number(r.totalColones||0).toFixed(2),Number(r.totalUSD||0).toFixed(2),
-        r.workflow==="draft" ? tr("Draft","Borrador") : ({pending:tr("Pending","Pendiente"),sent:tr("Sent","Enviado"),paid:tr("Paid","Pagado")})[r.status||"pending"],r.paidAt||"",r.status==="paid"&&invoicePaymentMethodValid(r.paymentMethod)?invoicePaymentMethodLabel(r.paymentMethod):""]);
+        paymentLabel(paymentStage(r)),r.paidAt||"",invoicePaymentMethodValid(r.paymentMethod)?invoicePaymentMethodLabel(r.paymentMethod):"",invoiceShortReference(r),invoicePaymentSummary(r).receivedUSD.toFixed(2),invoicePaymentSummary(r).balanceUSD.toFixed(2),r.paymentReference||invoicePaymentEntries(r).map(p=>p.reference||"").filter(Boolean).join(" / "),r.exchangeDate||"",r.createdBy||r.preparedName||"",r.updatedBy||""]);
     if (!rows.length) { error("No invoices for this month.", "No hay facturas en ese mes."); return; }
     const blob = makeReportWorkbook({
       title:tr("Monthly electricity report","Reporte mensual de electricidad"), period:month,
       company:"Monte Carlo",headings:tr(
-        ["Stay","Client","Unit","kWh","Rate CRC","Total CRC","Total USD","Status","Paid on","Payment method"],
-        ["Estadía","Cliente","Unidad","kWh","Tarifa CRC","Total CRC","Total USD","Estado","Fecha de pago","Método de pago"]),
+        ["Stay","Client","Unit","kWh","Rate CRC","Total CRC","Total USD","Status","Paid on","Payment method","Receipt","Received USD","Balance USD","Transaction reference","Exchange rate date","Created by","Last change by"],
+        ["Estadía","Cliente","Unidad","kWh","Tarifa CRC","Total CRC","Total USD","Estado","Fecha de pago","Método de pago","Comprobante","Recibido USD","Saldo USD","Referencia de transacción","Fecha tipo de cambio","Creado por","Último cambio por"]),
       rows,
     });
     const url=URL.createObjectURL(blob),a=document.createElement("a");
@@ -882,7 +1017,7 @@
     if (cloud.localPending) { cloud.retry(); return; }
     const count=cloud.importable().length;
     if (!count) return;
-    if (confirm(tr("Publish "+count+" previous invoices? Anyone on the Internet will be able to see their details. The private originals will remain.",
+    if (confirm(cloud.privateMode?tr("Import "+count+" invoices to the staff history?","¿Importar "+count+" cobros al historial del personal?"):tr("Publish "+count+" previous invoices? Anyone on the Internet will be able to see their details. The private originals will remain.",
           "¿Publicar "+count+" facturas anteriores? Cualquier persona en Internet podrá consultar sus datos. Los originales privados se conservarán.")))
       cloud.importLocal();
   };

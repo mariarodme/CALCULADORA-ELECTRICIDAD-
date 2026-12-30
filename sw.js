@@ -1,9 +1,9 @@
-const CACHE_NAME = "mc-electricity-v15-one-page-print";
+const CACHE_NAME = "mc-electricity-v16-admin-v2";
 const BASE = "/CALCULADORA-ELECTRICIDAD-";
 const ASSETS = [BASE + "/", BASE + "/index.html", BASE + "/manifest.json",
   BASE + "/electricity-icon.svg", BASE + "/monte_carlo_hero.png",
-  BASE + "/electricity-features.css", BASE + "/electricity-features.css?v=20261228-payment-method-1", BASE + "/electricity-features.js", BASE + "/electricity-features.js?v=20261228-payment-method-1",
-  BASE + "/electricity-xlsx.js", BASE + "/electricity-config.js", BASE + "/electricity-cloud.js", BASE + "/electricity-cloud.js?v=20261228-payment-method-1"];
+  BASE + "/electricity-features.css", BASE + "/electricity-features.css?v=20261230-admin-v2-1", BASE + "/electricity-features.js", BASE + "/electricity-features.js?v=20261230-admin-v2-1",
+  BASE + "/electricity-xlsx.js", BASE + "/electricity-xlsx.js?v=20261230-admin-v2-1", BASE + "/electricity-config.js", BASE + "/electricity-cloud.js", BASE + "/electricity-cloud.js?v=20261230-admin-v2-1"];
 self.addEventListener("install", (event) => {
   self.skipWaiting();
   event.waitUntil(caches.open(CACHE_NAME).then((cache) =>
